@@ -88,16 +88,7 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
             "behaviorHints": {
                 "configurable": True,
                 "configurationRequired": False
-            },
-            "config": [
-                {
-                    "key": "backend_ip",
-                    "title": "Subtitles Server IP",
-                    "type": "text",
-                    "required": True,
-                    "default": "localhost:3001"
-                }
-            ]
+            }
         }
         response = jsonify(manifest)
         response.headers['Content-Type'] = 'application/json'

@@ -137,6 +137,32 @@ The dashboard's install modal shows both URLs and fills in your current LAN IP a
 - Using a custom port? Replace `3001` with the value passed to `--port` in both the manifest URL and the dashboard URL.
 - The add-on list is cached by Stremio; restart it or reopen the video after adding or reinstalling.
 
+### Public catalog / discovery manifest
+
+The GitHub Pages site hosts a static discovery manifest at:
+
+`https://dennisrosa.github.io/stremio-local-subtitles-manager/manifest.json`
+
+It does **not** serve subtitles. The manifest is marked `configurationRequired`, so Stremio opens the **`/configure`** portal instead of installing the static file. That portal asks for the address of the SLSM server running on your computer and installs it through a `stremio://` link.
+
+This is the URL to submit to [stremio-addons.net](https://stremio-addons.net/). It also satisfies their validator's requirement that `/configure` be reachable when `configurable` is set.
+
+The public site contains only:
+
+- `manifest.json` — discovery manifest with `configurationRequired: true`;
+- `configure/index.html` — installation portal;
+- `index.html` — redirects to the portal;
+- `img/` — screenshots used by this README.
+
+After pushing to `main`, the Pages workflow deploys automatically. Verify both before resubmitting:
+
+```text
+https://dennisrosa.github.io/stremio-local-subtitles-manager/manifest.json
+https://dennisrosa.github.io/stremio-local-subtitles-manager/configure/
+```
+
+(`/configure` returns a 301 to `/configure/`, which is expected on GitHub Pages.)
+
 ---
 
 ### License

@@ -1,1 +1,21 @@
-{"behaviorHints":{"configurable":true,"configurationRequired":false},"catalogs":[],"config":[{"default":"localhost:3001","key":"backend_ip","required":true,"title":"Subtitles Server IP","type":"text"}],"description":"Remote manager for local subtitles. Reinstall the add-on if the IP changes.","id":"com.local.subtitles.manager","idPrefixes":["tt"],"name":"Stremio Local Subtitles Manager","resources":["subtitles"],"types":["movie","series"],"version":"1.0.0"}
+{
+    "behaviorHints": {
+        "configurable": true,
+        "configurationRequired": true
+    },
+    "catalogs": [],
+    "description": "Remote manager for local subtitles. Reinstall the add-on if the IP changes.",
+    "id": "com.local.subtitles.manager",
+    "idPrefixes": [
+        "tt"
+    ],
+    "name": "Stremio Local Subtitles Manager",
+    "resources": [
+        "subtitles"
+    ],
+    "types": [
+        "movie",
+        "series"
+    ],
+    "version": "1.0.0"
+}

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install SLSM in Stremio</title>
+  <meta name="description" content="Install the self-hosted Stremio Local Subtitles Manager in Stremio.">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0d12;
+      --card: #151923;
+      --line: #283042;
+      --text: #e9ecf3;
+      --muted: #9aa4b8;
+      --accent: #22c55e;
+      --accent-2: #16a34a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(1200px 600px at 50% -10%, #1b2433 0%, var(--bg) 55%);
+      color: var(--text);
+      font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+    main { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 56px 0 72px; }
+    .eyebrow {
+      color: var(--accent);
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      font-size: 12px;
+      margin: 0 0 12px;
+    }
+    h1 { font-size: clamp(28px, 5vw, 42px); line-height: 1.15; margin: 0 0 14px; }
+    .lead { color: var(--muted); font-size: 18px; margin: 0 0 28px; max-width: 62ch; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 24px;
+      margin: 0 0 18px;
+      box-shadow: 0 18px 60px rgba(0, 0, 0, .35);
+    }
+    h2 { font-size: 18px; margin: 0 0 10px; }
+    h2:not(:first-child) { margin-top: 24px; }
+    p { margin: 0 0 12px; }
+    code {
+      background: #0a0c11;
+      border: 1px solid var(--line);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: .9em;
+    }
+    pre {
+      background: #0a0c11;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px 14px;
+      overflow: auto;
+      margin: 0 0 12px;
+    }
+    pre code { border: 0; padding: 0; background: none; }
+    label { display: block; font-weight: 600; margin: 0 0 8px; }
+    input {
+      width: 100%;
+      padding: 13px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #0a0c11;
+      color: var(--text);
+      font: inherit;
+    }
+    input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .hint { color: var(--muted); font-size: 14px; margin: 8px 0 0; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #052e13; }
+    .btn.primary:hover { background: var(--accent-2); border-color: var(--accent-2); }
+    .btn:hover { border-color: #3b4760; }
+    .status { min-height: 1.5em; color: var(--accent); font-size: 14px; margin: 12px 0 0; }
+    ul { margin: 0; padding-left: 20px; color: var(--muted); }
+    li { margin: 6px 0; }
+    .note { border-left: 3px solid var(--accent); padding-left: 12px; color: var(--muted); }
+    footer { color: var(--muted); font-size: 14px; text-align: center; margin-top: 28px; }
+    footer a { color: var(--text); }
+  </style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Self-hosted Stremio add-on</p>
+  <h1>SLSM &mdash; Stremio Local Subtitles Manager</h1>
+  <p class="lead">
+    This page only installs the add-on. Your subtitles are served by the SLSM server running on
+    your computer &mdash; GitHub Pages cannot serve them.
+  </p>
+
+  <section class="card">
+    <h2>1. Start the server</h2>
+    <p>On Windows, double-click <code>start_server.bat</code>. On any platform:</p>
+    <pre><code>slsm-server --port 3001</code></pre>
+    <p class="hint">Keep the window open. The dashboard is available at <code>http://localhost:3001</code>.</p>
+
+    <h2>2. Enter the add-on address</h2>
+    <p>
+      Use <code>localhost</code> when Stremio runs on the same computer. On a TV, phone or another
+      PC, use the server computer's LAN IP.
+    </p>
+    <label for="address">Manifest URL</label>
+    <input id="address" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+           value="http://localhost:3001/manifest.json">
+    <p class="hint">
+      Examples: <code>http://localhost:3001/manifest.json</code> &middot;
+      <code>http://192.168.0.10:3001/manifest.json</code>
+    </p>
+    <div class="actions">
+      <a id="install" class="btn primary" href="stremio://localhost:3001/manifest.json">Install in Stremio</a>
+      <button id="copy" class="btn" type="button">Copy manifest URL</button>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card">
+    <h2>Troubleshooting</h2>
+    <ul>
+      <li><strong>Stremio Desktop</strong> only accepts <code>localhost</code> for HTTP add-ons. The LAN IP is for TV Boxes and mobile devices.</li>
+      <li>If the server's IP changes, come back here and install again with the new address.</li>
+      <li>Custom port? Replace <code>3001</code> with the value passed to <code>--port</code>.</li>
+      <li>Installed but no subtitles? Open the dashboard, approve the staging folders and upload the subtitle files first.</li>
+    </ul>
+  </section>
+
+  <p class="note">This public page is a static installer portal. It does not proxy or serve any subtitle files.</p>
+
+  <footer>
+    <a href="https://github.com/dennisrosa/stremio-local-subtitles-manager">GitHub</a> &middot;
+    <a href="https://github.com/dennisrosa/stremio-local-subtitles-manager/blob/main/README.md">README</a>
+  </footer>
+</main>
+<script>
+  const input = document.getElementById('address');
+  const install = document.getElementById('install');
+  const copy = document.getElementById('copy');
+  const status = document.getElementById('status');
+
+  function normalize(raw) {
+    let value = (raw || '').trim();
+    if (!value) value = 'http://localhost:3001/manifest.json';
+    value = value.replace(/^stremio:\/\//i, '');
+    if (!/^https?:\/\//i.test(value)) value = 'http://' + value;
+    value = value.replace(/\/+$/, '');
+    if (!/\/manifest\.json$/i.test(value)) value += '/manifest.json';
+    return value;
+  }
+
+  function refresh() {
+    const manifestUrl = normalize(input.value);
+    install.href = 'stremio://' + manifestUrl.replace(/^https?:\/\//i, '');
+    status.textContent = '';
+    return manifestUrl;
+  }
+
+  input.addEventListener('input', refresh);
+  input.addEventListener('change', refresh);
+
+  copy.addEventListener('click', async () => {
+    const manifestUrl = refresh();
+    try {
+      await navigator.clipboard.writeText(manifestUrl);
+      status.textContent = 'Manifest URL copied.';
+    } catch (error) {
+      input.value = manifestUrl;
+      input.select();
+      status.textContent = 'Press Ctrl+C to copy the selected URL.';
+    }
+  });
+
+  refresh();
+</script>
+</body>
+</html>

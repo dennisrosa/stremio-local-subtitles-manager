@@ -109,8 +109,14 @@ class SubtitleEndpointsTest(unittest.TestCase):
             manifest["description"],
             "Remote manager for local subtitles. Reinstall the add-on if the IP changes.",
         )
-        self.assertEqual(manifest["config"][0]["title"], "Subtitles Server IP")
-        self.assertEqual(manifest["config"][0]["default"], "localhost:3001")
+        self.assertTrue(manifest["behaviorHints"]["configurable"])
+        self.assertFalse(manifest["behaviorHints"]["configurationRequired"])
+        self.assertNotIn("config", manifest)
+
+    def test_configure_route_is_reachable(self):
+        response = self.client.get("/configure")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Install Add-on", response.get_data(as_text=True))
 
     def test_index_injects_language_flags_and_defaults_to_english(self):
         response = self.client.get("/")

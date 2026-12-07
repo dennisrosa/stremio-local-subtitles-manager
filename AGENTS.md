@@ -9,7 +9,7 @@ Single-process Python/Flask app: a Stremio subtitles add-on plus a small admin w
 - `slsm/server.py` — every route lives inside `create_app(storage_path, default_lang)`; the staging queue is the module-level `staging_list` (RAM only, lost on restart).
 - `slsm/languages.py` — subtitle language detection from file names. Single source of truth.
 - `slsm/templates/index.html` — one-page admin UI: inline vanilla JS, Bootstrap + flag-icons CDNs, PT/EN i18n (defaults to EN), no build step.
-- `pages/` — unrelated GitHub Pages placeholder; `.github/workflows/static.yml` deploys the whole repo root to Pages.
+- `pages/` — legacy GitHub Pages placeholder; the active Pages site is at the repo root (`manifest.json`, `index.html`, `configure/`) and is deployed by `.github/workflows/static.yml`.
 - `PRD.md` — product spec, may lag the implementation.
 
 ## Commands
@@ -39,4 +39,5 @@ python -m unittest tests.test_languages.DetectLanguageTest.test_two_letter_codes
 - New UI strings must be added to both `pt` and `en` dictionaries in `index.html`; static text uses `data-i18n` attributes. The UI defaults to EN and persists the choice under `sls_lang_v2`.
 - Subtitle badges use real SVG flags from `flag-icons`; the language→country map is `LANGUAGE_COUNTRIES` in `slsm/languages.py`, injected into the template by the `/` route. Keep its keys in sync with the canonical codes (`tests/test_languages.py` asserts this).
 - Stremio caches subtitle listings; while testing, reopen the video or restart/reinstall the add-on to see new tracks.
+- The root `manifest.json` is the **static discovery manifest** for GitHub Pages. It must keep `configurable: true` + `configurationRequired: true` and a reachable `/configure` portal (`configure/index.html`), or stremio-addons.net rejects the submission. The static site never serves subtitles; the portal installs the user's local server through a `stremio://` link. `tests/test_publishing.py` guards these files, and `pages/manifest.json` must stay identical to the root one.
 - When behavior changes, update `README.md` and `PRD.md`; they are user-facing and their older claims were inaccurate on this topic.
