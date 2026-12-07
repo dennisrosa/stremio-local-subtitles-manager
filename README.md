@@ -105,12 +105,37 @@ Subtitles without a recognizable language tag are labelled as English (`eng`). T
 slsm-server --default-lang por
 ```
 
-## 📺 Integrating & Linking your Stremio to the Base
-It is incredibly simple! Make sure your Server is Online. Then, access the landing page (usually `http://localhost:3001`) and click on **Install Add-on**.
+## 📺 Installing in Stremio
 
-A popup will guide you to choose between:
-- **Local Installation**: Mandatory for Stremio Desktop on the same machine.
-- **Remote Installation**: For TV Boxes, Mobile devices, or other computers on the same network.
+1. **Start SLSM** — double-click `start_server.bat` on Windows, or run `slsm-server`. Keep the window open; closing it stops the add-on.
+
+2. **Copy the manifest URL** — open the dashboard at `http://localhost:3001`, click **Install Add-on**, and copy the URL shown in the modal (it already detects your LAN IP for remote devices):
+
+   <img src="img/slsm-install-modal.png" width="800">
+
+3. **Add it to Stremio** — open the Stremio add-ons screen, choose **Add add-on** / **Install from URL**, and paste the manifest URL:
+
+   <img src="img/stremio-add-addon.png" width="700">
+
+4. **Confirm the installation** — review the add-on details and click **Install**:
+
+   <img src="img/stremio-addon-details.png" width="700">
+
+### Which URL should I use?
+
+| Where Stremio runs | URL |
+|---|---|
+| Same PC as SLSM (Stremio Desktop) | `http://localhost:3001/manifest.json` |
+| TV Box, phone, or another PC on the LAN | `http://<PC-LAN-IP>:3001/manifest.json` |
+
+The dashboard's install modal shows both URLs and fills in your current LAN IP automatically. The remote URL only works while SLSM is running and both devices are on the same network.
+
+### Troubleshooting
+
+- **Stremio Desktop** requires `localhost` — plain HTTP through the LAN IP may be blocked by its security policy.
+- If your PC's IP changes, reinstall the add-on with the new URL.
+- Using a custom port? Replace `3001` with the value passed to `--port` in both the manifest URL and the dashboard URL.
+- The add-on list is cached by Stremio; restart it or reopen the video after adding or reinstalling.
 
 ---
 
