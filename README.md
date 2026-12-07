@@ -14,8 +14,33 @@ Meet the **Stremio Local Subtitles Manager**! This addon acts as a smart local l
 ## ✨ Features
 - **🎯 Smart Auto-Staging:** Catches organic subtitle errors during your natural Stremio/TV usage and documents these requests for your review and approval.
 - **📁 Dynamic Repository Management:** Clean visualization through the "Mega Grid Card", which efficiently filters series into episode-level folders avoiding clutter. The Web Server fetches interactive Titles and Posters using the official public Cinemeta API.
-- **🌐 Native Multi-Language Support (i18n):** The entire dashboard translates instantly (Client-Side Vanilla JS) between English (EN) and Brazilian Portuguese (PT-BR) seamlessly, with settings cached! We also have an auto-classification feature for subtitle flags (.eng, .per, .pt).
+- **🌐 Interface i18n:** The entire dashboard translates instantly (Client-Side Vanilla JS) between English (EN) and Brazilian Portuguese (PT-BR) seamlessly, opens in English by default, and caches the chosen language.
+- **🏷️ Subtitle language detection:** Subtitle tracks are labelled from their file names (ISO codes, language names and region tags) and displayed with real SVG country flags, so Stremio lists Portuguese, English, Spanish, German and dozens of other languages correctly. See [Subtitle language tags](#-subtitle-language-tags).
 - **🚀 Simplified Inline Upload:** A frictionless system that allows you to click and push files directly from your Windows Explorer to the target folder with robust backend validation!
+
+## 🏷️ Subtitle language tags
+
+Stremio does **not** tell subtitle add-ons which language the viewer wants. The add-on is called once per movie/episode and must return every track, each with its own `lang`, so SLSM derives the language from the **subtitle file name**.
+
+Recommended naming — tag as the last token, before the extension:
+
+| File name | Language shown in Stremio |
+|---|---|
+| `The.Matrix.1999.1080p.pt-BR.srt` | Portuguese (Brazil) |
+| `The.Matrix.1999.1080p.eng.srt` | English |
+| `The.Matrix.1999.1080p.es-MX.srt` | Spanish (Latin America) |
+| `The.Matrix.1999.1080p.ger.forced.srt` | German |
+| `The.Matrix.1999.1080p.english.srt` | English |
+
+Recognized forms:
+
+- ISO 639-1 codes (`pt`, `en`, `de`), ISO 639-2 codes (`por`, `eng`, `ger`), language names in English or Portuguese (`portuguese`, `alemao`, `espanol`), region tags (`pt-BR`, `en-US`, `es-MX`, `zh-Hans`) and release aliases (`truefrench`, `vostfr`, `latino`, `castellano`, `pob`).
+- Tags are matched as **whole tokens** and must be at the end of the name. This is intentional: `Spartacus`, `Free Guy`, `The.French.Connection` and `It.2017...` must not be mistaken for Spanish, French, English or Italian. A bare code used as the entire file name (`it.srt`) is also ignored, so keep the media name in the file.
+- All subtitles of a folder are served side by side; adding a second language does not require a second folder.
+- **No tag → English (`eng`).** Change the fallback with `--default-lang`, e.g. `--default-lang por`.
+- The tag only affects the label offered by Stremio; files are never renamed or converted.
+
+The current list of known languages and aliases lives in `slsm/languages.py`.
 
 ## 📸 Process Demo
 
@@ -52,6 +77,15 @@ cd stremio-local-subtitles-manager
 pip install -e .
 ```
 
+### Windows one-click start
+
+After cloning, you can double-click **`start_server.bat`** instead of using the terminal. It:
+
+- always runs from the repository folder, regardless of the current directory;
+- stores subtitles in `.\subtitles_data` by default;
+- forwards extra arguments, e.g. `start_server.bat --port 8080` or `start_server.bat --storage-path "D:\My_Series\CustomSubs"`;
+- uses the installed `slsm-server` command when available and falls back to `python -m slsm.server`.
+
 ## 🎮 Starting & Using the CLI (Command Line Engine)
 Once the pip installation is complete, you gain permanent access to the `slsm-server` command running isolated from any Powershell, Bash, or CMD inside your environment.
 
@@ -64,6 +98,11 @@ slsm-server
 You are the master of your network. Choose custom inputs if you want to map servers on a NAS, an external SSD drive, or proxy it to any Router Port (e.g., `:8080`):
 ```bash
 slsm-server --port 8080 --storage-path "D:\My_Series\CustomSubs"
+```
+
+Subtitles without a recognizable language tag are labelled as English (`eng`). To default them to another language instead:
+```bash
+slsm-server --default-lang por
 ```
 
 ## 📺 Integrating & Linking your Stremio to the Base

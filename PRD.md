@@ -37,7 +37,7 @@ Usuários avançados e administradores de repositório que desejam captar automa
 | US‑01 | Stremio App | Pesquisar na chamada inicial do vídeo no Addon se existe legenda para essa mídia | O cliente em casa saiba imediatamente se deve baixá-la para exibir ou se indiretamente engilhou o processo de captura para o Admin intervir. |
 | US‑02 | Usuário/Administrador | Visualizar uma lista consolidada das chamadas não atendidas que ficaram presas na Área de Staging | Descobrir de relance e revisar quais filmes/séries demandam legendas pela galera e cujos diretórios precisam nascer. |
 | US‑03 | Usuário/Administrador | Autorizar a criação massiva de pastas pendentes em base aos itens mapeados | O sistema físico de arquivos seja devidamente estruturado dentro do padrão (`/movies/{ID}`) suportando depósitos posteriores. |
-| US‑04 | Usuário/Administrador | Proceder voluntariamente ao Upload de arquivo(s) de legenda para uma dada mídia e especificar/identificar sua tag de linguagem na interface (Multi-Idioma) | O Stremio consiga distinguir, listar em Dropdowns paralelos e tocar diferentes traduções ou tags customizadas para o mesmo vídeo local simultaneamente. |
+| US‑04 | Usuário/Administrador | Proceder voluntariamente ao Upload de arquivo(s) de legenda para uma dada mídia, identificando o idioma pela tag no nome do arquivo (ex.: `.eng`, `.pt-BR`, `.es-MX`) | O Stremio consiga distinguir, listar em Dropdowns paralelos e tocar diferentes traduções do mesmo vídeo local simultaneamente. |
 | US‑05 | Usuário/Administrador | Purgar e esvaziar globalmente as captações não interessantes que lotaram a RAM/fila passivamente. (Clear Queue) | As detecções acidentais orgânicas não acumulem poeira, matando o lixo numa varredura única. |
 | US‑06 | Usuário/Administrador | Alternar instântaneamente o idioma do Web App (Client-side i18n). | Operar nativamente a interface administrativa (Mega Grid, painéis, alertas) globalmente em múltiplos idiomas (PT/EN), guardando a escolha em cache. |
 
@@ -75,10 +75,17 @@ Usuários avançados e administradores de repositório que desejam captar automa
 
 ### 4.6 Web UI Administrativa e Localização (i18n)
 * **FR‑09:** SPA Local ativada na root (`/`):
-  * **Card Board 1 (Demandas Pendentes):** Fila robusta consumindo requisições do Stremio para autorização em massa ou exclusão global.
-  * **Mega Grid Card (Repositório / File Input):** Uma tabela mapeada integrando metadados e Covers da Cinemeta API, apresentando Input Upload Inline limpo e *Badges* flag tags das legendas hospedadas. A listagem filtra eficientemente pastas raízes de Séries prestando foco às folhas de episódio.
-  * **Switcher I18n Locale:** O Navbar do Header suporta toggles "PT/EN" regidos por dicionário JSON via Client-Side JS, permitindo renderização multilingue sem recarregar e que adquire persistência guardando dados do player no LocalStorage. 
+  * **Card Board 1 (Demandas Pendentes):** Fila robusta consumindo requisições do Stremio para autorização em massa ou exclusão global, exibindo o pôster da mídia solicitada via Cinemeta API.
+  * **Mega Grid Card (Repositório / File Input):** Uma tabela mapeada integrando metadados e Covers da Cinemeta API, apresentando Input Upload Inline limpo e *Badges* com bandeiras SVG (`flag-icons`) e o código do idioma das legendas hospedadas. A listagem filtra eficientemente pastas raízes de Séries prestando foco às folhas de episódio.
+  * **Switcher I18n Locale:** O Navbar do Header suporta toggles "PT/EN" regidos por dicionário JSON via Client-Side JS, permitindo renderização multilingue sem recarregar e que adquire persistência guardando dados do player no LocalStorage. A interface abre em inglês por padrão.
   * **Fluxo de Instalação:** O botão "Instalar Add-on" abre um modal educativo com as URLs e gatilhos `stremio://` tanto para `localhost` (Desktop) quanto para o IP da Rede local (TV Boxes), facilitando a configuração em múltiplos dispositivos.
+
+### 4.7 Detecção de Idioma das Legendas
+* **FR‑10:** O idioma de cada legenda é inferido exclusivamente pelo nome do arquivo, centralizado em `slsm/languages.py`:
+  * Códigos ISO 639-1/639-2, nomes em inglês/português, tags de região (`pt-BR`, `en-US`, `es-MX`, `zh-Hans`) e aliases de release (`truefrench`, `vostfr`, `latino`, `castellano`, `pob`).
+  * A tag precisa ser um token no final do nome; códigos soltos no meio do título são ignorados de propósito (`It.2017...`, `Spartacus`, `Free.Guy`, `The.French.Connection`).
+  * Arquivo sem tag reconhecível recebe o fallback configurável `--default-lang` (padrão `eng`).
+  * O campo `language` não existe no staging: o Stremio não envia o idioma requisitado.
 
 ## 5. Requisitos Não Funcionais
 
@@ -100,7 +107,6 @@ staging_list = []
     "media_id": "tt13875494",
     "season": 3,
     "episode": 11,
-    "language": "por",
     "target_dir": "E://subtitles/series/tt13875494/season_03/episode_11/",
     "detected_at": 1690002131,
     "extra_info": {
@@ -112,8 +118,8 @@ staging_list = []
 ```
 
 ### 6.2 O Circuito Orgânico do Stremio (Demonstrativo Passo-a-Passo)
-1. Familia na Sala clica num filme no sofá (`ID: tt5500`) e o painel base do Stremio ativa as buscas pelo idioma default (PT).
-2. O Add-On de vocês engatilha o sinal e o Stremio manda `GET /subtitles/movie/tt5500/por.json` ocultamente pro Servidor Local.
+1. Familia na Sala clica num filme no sofá (`ID: tt5500`) e o painel base do Stremio ativa as buscas de legendas do add-on.
+2. O Add-On de vocês engatilha o sinal e o Stremio manda `GET /subtitles/movie/tt5500.json` ocultamente pro Servidor Local. O protocolo não informa o idioma desejado na requisição: o add-on devolve todas as faixas locais disponíveis, cada uma com seu `lang`.
 3. Backend checa a pasta referencial. O arquivo físico *não existe* no drive.
 4. Backend espertamente finaliza pro player Stremio com sucessos de JSON e array vazios `[]`. A família na sala verá que a legenda não rolou no menu de seleção e prosseguem o filme sem usar nosso add-on ou partem pra o OpenSubtitles público.
 5. Em paralelo lá dentro da placa: A thread do nosso Backend anexou no dicionário de `staging_list` esse grito do ID `tt5500` dizendo *"Preciso que façam um diretório base pra mim"*.

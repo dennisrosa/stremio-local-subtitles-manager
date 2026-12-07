@@ -3,11 +3,28 @@ import json
 import uuid
 import time
 import argparse
+from collections import Counter
+from urllib.parse import quote
 from flask import Flask, jsonify, request, send_from_directory, render_template
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
 import logging
 import shutil
+
+try:  # package import (`slsm-server`, `import slsm`)
+    from .languages import (
+        DEFAULT_LANGUAGE,
+        LANGUAGE_COUNTRIES,
+        detect_language,
+        resolve_language,
+    )
+except ImportError:  # pragma: no cover - allows `python slsm/server.py`
+    from languages import (
+        DEFAULT_LANGUAGE,
+        LANGUAGE_COUNTRIES,
+        detect_language,
+        resolve_language,
+    )
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger('stremio_addon')
@@ -15,10 +32,11 @@ logger = logging.getLogger('stremio_addon')
 # Memória de Staging em memória RAM do module level
 staging_list = []
 
-def create_app(storage_path):
+def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
     app = Flask(__name__)
     CORS(app)
 
+    default_lang = resolve_language(default_lang)
     os.makedirs(storage_path, exist_ok=True)
 
     @app.before_request
@@ -54,7 +72,7 @@ def create_app(storage_path):
             s.close()
         except:
             pass
-        return render_template('index.html', lan_ip=lan_ip)
+        return render_template('index.html', lan_ip=lan_ip, lang_countries=LANGUAGE_COUNTRIES)
 
     @app.route('/manifest.json')
     def get_manifest():
@@ -62,7 +80,7 @@ def create_app(storage_path):
             "id": "com.local.subtitles.manager",
             "version": "1.0.0",
             "name": "Stremio Local Subtitles Manager",
-            "description": "Gerenciador remoto de legendas locais. Reinstale se o IP mudar.",
+            "description": "Remote manager for local subtitles. Reinstall the add-on if the IP changes.",
             "idPrefixes": ["tt"],
             "resources": ["subtitles"],
             "types": ["movie", "series"],
@@ -74,10 +92,10 @@ def create_app(storage_path):
             "config": [
                 {
                     "key": "backend_ip",
-                    "title": "IP do Servidor de Legendas",
+                    "title": "Subtitles Server IP",
                     "type": "text",
                     "required": True,
-                    "default": "localhost:3000"
+                    "default": "localhost:3001"
                 }
             ]
         }
@@ -115,28 +133,29 @@ def create_app(storage_path):
         files_found = []
         if os.path.exists(target_dir_abs):
             for f in os.listdir(target_dir_abs):
-                if f.endswith(('.srt', '.vtt', '.ass')):
+                if f.lower().endswith(('.srt', '.vtt', '.ass')):
                     files_found.append(f)
         
         if files_found:
             logger.info(f"-> SUCESSO: Foram encontradas {len(files_found)} legendas em {target_dir_abs}")
+            detected = {file: detect_language(file) or default_lang for file in files_found}
+            lang_counts = Counter(detected.values())
             subtitles_data = []
-            for file in files_found:
-                lower_f = file.lower()
-                lang_code = "por"
-                
-                if "eng" in lower_f or "en." in lower_f or "_en" in lower_f.replace("-en", "_en"):
-                    lang_code = "eng"
-                elif "spa" in lower_f or "es." in lower_f or "_es" in lower_f.replace("-es", "_es"):
-                    lang_code = "spa"
-                elif "fre" in lower_f or "fr." in lower_f or "_fr" in lower_f.replace("-fr", "_fr"):
-                    lang_code = "fre"
-                    
-                subtitles_data.append({
+            for file in sorted(files_found):
+                lang_code = detected[file]
+                entry = {
                     "id": file,
-                    "url": f"{request.host_url}direct_subtitle/{media_type}/{media_id.replace(':', '_')}/{file}",
-                    "lang": lang_code
-                })
+                    "url": (
+                        f"{request.host_url}direct_subtitle/{media_type}/"
+                        f"{quote(media_id.replace(':', '_'))}/{quote(file)}"
+                    ),
+                    "lang": lang_code,
+                }
+                # Stremio shows `label` instead of the language name; use the
+                # file name only when it is needed to tell same-language tracks apart.
+                if lang_counts[lang_code] > 1:
+                    entry["label"] = file
+                subtitles_data.append(entry)
             return jsonify({"subtitles": subtitles_data})
         
         global staging_list
@@ -155,7 +174,6 @@ def create_app(storage_path):
                 "media_id": movie_id,
                 "season": season,
                 "episode": episode,
-                "language": "por",
                 "target_dir": target_dir_abs,
                 "detected_at": int(time.time()),
                 "extra_info": extra_info
@@ -224,15 +242,13 @@ def create_app(storage_path):
                         metadata["episode"] = parts[3].split('_')[1]
                         
                     subs = []
-                    for f in f_names:
+                    for f in sorted(f_names):
                         if f.lower().endswith(('.srt', '.vtt', '.ass')):
-                            lang_code = "por"
-                            lower_f = f.lower()
-                            if "eng" in lower_f or "en." in lower_f or "_en" in lower_f.replace("-en", "_en"): lang_code = "eng"
-                            elif "spa" in lower_f or "es." in lower_f or "_es" in lower_f.replace("-es", "_es"): lang_code = "spa"
-                            elif "fre" in lower_f or "fr." in lower_f or "_fr" in lower_f.replace("-fr", "_fr"): lang_code = "fre"
-                            subs.append({"filename": f, "lang": lang_code})
-                            
+                            subs.append({
+                                "filename": f,
+                                "lang": detect_language(f) or default_lang,
+                            })
+
                     metadata["subtitles"] = subs
                     valid_dirs.append(metadata)
                     
@@ -310,13 +326,20 @@ def main():
     parser.add_argument("--host", type=str, default="0.0.0.0", help="Host/IP local ou externo para parear o servidor")
     parser.add_argument("--port", type=int, default=3001, help="Porta para rodar o servidor web")
     parser.add_argument("--storage-path", type=str, default="./subtitles_data", help="Caminho recursivo raiz para gerenciar e armazenar the legendas")
+    parser.add_argument("--default-lang", type=str, default=DEFAULT_LANGUAGE, help="Idioma assumido quando o nome do arquivo nao traz uma tag (default: eng)")
     
     args = parser.parse_args()
+
+    try:
+        default_lang = resolve_language(args.default_lang)
+    except ValueError as exc:
+        parser.error(str(exc))
     
     logger.info(f"Iniciando SLSM Server no Host {args.host}:{args.port} | Pasta local storage principal fixada em: {os.path.abspath(args.storage_path)}")
+    logger.info(f"Idioma padrao para legendas sem tag: {default_lang}")
     
     # Debug False for running as package daemon safely
-    app = create_app(args.storage_path)
+    app = create_app(args.storage_path, default_lang=default_lang)
     app.run(host=args.host, port=args.port, debug=False)
     #app.run(ssl_context='adhoc', host=args.host, port=args.port, debug=False)
 

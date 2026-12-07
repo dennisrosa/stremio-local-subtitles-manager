@@ -5,17 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Stremio Local Subtitles Manager</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/flag-icons@7.6.0/css/flag-icons.min.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <style>
+        .badge .fi { margin-right: .25rem; vertical-align: -0.1em; }
+        .btn .fi { margin-right: .35rem; vertical-align: -0.1em; }
+    </style>
 </head>
 <body class="bg-light">
     <!-- Navbar -->
     <nav class="navbar navbar-dark bg-dark mb-4 shadow">
         <div class="container d-flex justify-content-between">
             <span class="navbar-brand mb-0 h1" data-i18n="navBrand">🎬 Stremio Local Subtitles Manager</span>
-                <button class="btn btn-info btn-sm text-decoration-none me-3 fw-bold" data-bs-toggle="modal" data-bs-target="#installModal" data-i18n="btnInstall">Instalar Add-on</button>
-                <button class="btn btn-sm btn-outline-light" onclick="switchLang('pt')">🇧🇷 PT</button>
-                <button class="btn btn-sm btn-outline-light" onclick="switchLang('en')">🇺🇸 EN</button>
-            </span>
+            <div class="d-flex align-items-center gap-2">
+                <button class="btn btn-info btn-sm text-decoration-none fw-bold" data-bs-toggle="modal" data-bs-target="#installModal" data-i18n="btnInstall">Instalar Add-on</button>
+                <button class="btn btn-sm btn-outline-light" onclick="switchLang('pt')"><span class="fi fi-br"></span> PT</button>
+                <button class="btn btn-sm btn-outline-light" onclick="switchLang('en')"><span class="fi fi-us"></span> EN</button>
+            </div>
         </div>
     </nav>
     
@@ -71,6 +77,7 @@
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr>
+                                <th class="px-3 text-center" style="width: 70px;" data-i18n="colPoster">Pôster</th>
                                 <th class="px-3" data-i18n="colMedia">Mídia</th>
                                 <th data-i18n="colSeason">Temporada/Ep.</th>
                                 <th data-i18n="colRelease">Release / "Extra"</th>
@@ -79,7 +86,7 @@
                             </tr>
                         </thead>
                         <tbody id="staging-table-body">
-                            <tr><td colspan="5" class="text-center text-muted py-4" data-i18n="loadingStaging">Atualizando...</td></tr>
+                            <tr><td colspan="6" class="text-center text-muted py-4" data-i18n="loadingStaging">Atualizando...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -212,7 +219,8 @@
             }
         };
 
-        let currentLang = localStorage.getItem('sls_lang') || 'pt';
+        const LANG_STORAGE_KEY = 'sls_lang_v2';
+        let currentLang = localStorage.getItem(LANG_STORAGE_KEY) || 'en';
         
         function t(key) {
             return i18n[currentLang][key] || key;
@@ -229,29 +237,32 @@
 
         function switchLang(lang) {
             currentLang = lang;
-            localStorage.setItem('sls_lang', lang);
+            localStorage.setItem(LANG_STORAGE_KEY, lang);
             applyLang();
             fetchStaged();
             fetchDirectories();
         }
 
-        const langFlags = {
-            "por": "🇧🇷 PT",
-            "eng": "🇺🇸 EN",
-            "spa": "🇪🇸 ES",
-            "fre": "🇫🇷 FR"
-        };
+        const LANG_COUNTRY = {{ lang_countries | tojson }};
+
+        function langBadge(lang, filename) {
+            const country = LANG_COUNTRY[lang];
+            const visual = country
+                ? `<span class="fi fi-${country}"></span>`
+                : '<span aria-hidden="true">🌐</span>';
+            return `<span class="badge bg-primary mb-1 me-1" title="${filename}">${visual} ${lang.toUpperCase()}</span>`;
+        }
 
         async function fetchStaged() {
             const tbody = document.getElementById('staging-table-body');
-            tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4">${t('loadingStaging')}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">${t('loadingStaging')}</td></tr>`;
             try {
                 const response = await fetch('/staged');
                 const data = await response.json();
                 tbody.innerHTML = '';
                 
                 if(!data.pending || data.pending.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4">${t('emptyStaging')}</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">${t('emptyStaging')}</td></tr>`;
                     return;
                 }
 
@@ -262,9 +273,14 @@
                     
                     const isSeries = req.type === 'series';
                     const sEp = isSeries ? `S${String(req.season).padStart(2,'0')}E${String(req.episode).padStart(2,'0')}` : t('badgeMovie');
+                    const safeId = req.id.replace(/[^a-zA-Z0-9]/g, '-');
 
                     const tr = document.createElement('tr');
                     tr.innerHTML = `
+                        <td class="px-3 text-center">
+                            <img src="" id="stage-img-${safeId}" alt="${req.media_id}" loading="lazy" style="width:40px; height:60px; object-fit: cover; border-radius: 4px; background: #ddd; display:none;">
+                            <div id="stage-ph-${safeId}" style="width:40px; height:60px; border-radius: 4px; background: #eee; border: 1px dashed #ccc; font-size:10px; display:flex; align-items:center; justify-content:center; color:#888;">N/A</div>
+                        </td>
                         <td class="px-3">
                             <span class="badge bg-${isSeries ? 'info text-dark' : 'secondary text-white'} mb-1">${isSeries ? t('badgeSerie') : t('badgeMovie')}</span><br>
                             <strong>${req.media_id}</strong>
@@ -282,9 +298,29 @@
                         </td>
                     `;
                     tbody.appendChild(tr);
+
+                    // Cinemeta poster for the requested media
+                    const typeMapped = isSeries ? 'series' : 'movie';
+                    fetch(`https://v3-cinemeta.strem.io/meta/${typeMapped}/${encodeURIComponent(req.media_id)}.json`)
+                        .then(res => res.json())
+                        .then(cmData => {
+                            const img = document.getElementById(`stage-img-${safeId}`);
+                            const ph = document.getElementById(`stage-ph-${safeId}`);
+                            if(!img || !ph) return;
+                            if(cmData && cmData.meta && cmData.meta.poster) {
+                                img.onerror = () => {
+                                    img.style.display = 'none';
+                                    ph.style.display = 'flex';
+                                };
+                                img.src = cmData.meta.poster;
+                                img.style.display = 'block';
+                                ph.style.display = 'none';
+                            }
+                        })
+                        .catch(() => {});
                 });
             } catch(e) {
-                tbody.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-4">${t('errApi')}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-4">${t('errApi')}</td></tr>`;
             }
         }
 
@@ -320,7 +356,7 @@
                     
                     let subsHtml = d.subtitles.length === 0 
                         ? `<span class="badge bg-warning text-dark">${t('noneEmpty')}</span>`
-                        : d.subtitles.map(s => `<span class="badge bg-primary mb-1 me-1" title="${s.filename}">${langFlags[s.lang] || '🌐 '+s.lang.toUpperCase()}</span>`).join('');
+                        : d.subtitles.map(s => langBadge(s.lang, s.filename)).join('');
 
                     tr.innerHTML = `
                         <td class="px-3 text-center">

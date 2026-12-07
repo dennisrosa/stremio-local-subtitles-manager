@@ -6,14 +6,14 @@
     "catalogs": [],
     "config": [
         {
-            "default": "localhost:3000",
+            "default": "localhost:3001",
             "key": "backend_ip",
             "required": true,
-            "title": "IP do Servidor de Legendas",
+            "title": "Subtitles Server IP",
             "type": "text"
         }
     ],
-    "description": "Gerenciador remoto de legendas locais. Reinstale se o IP mudar.",
+    "description": "Remote manager for local subtitles. Reinstall the add-on if the IP changes.",
     "id": "com.local.subtitles.manager",
     "idPrefixes": [
         "tt"
