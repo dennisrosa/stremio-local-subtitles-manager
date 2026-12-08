@@ -111,6 +111,15 @@ class SubtitleEndpointsTest(unittest.TestCase):
         )
         self.assertTrue(manifest["behaviorHints"]["configurable"])
         self.assertFalse(manifest["behaviorHints"]["configurationRequired"])
+        self.assertEqual(
+            manifest["logo"],
+            "https://dennisrosa.github.io/stremio-local-subtitles-manager/img/logo.png",
+        )
+        self.assertEqual(
+            manifest["stremioAddonsConfig"]["issuer"],
+            "https://stremio-addons.net",
+        )
+        self.assertTrue(manifest["stremioAddonsConfig"]["signature"])
         self.assertNotIn("config", manifest)
 
     def test_configure_route_is_reachable(self):

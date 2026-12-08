@@ -25,6 +25,23 @@ class PublishingArtifactsTest(unittest.TestCase):
             self.load_manifest("pages/manifest.json"),
         )
 
+    def test_catalog_signature_is_present(self):
+        config = self.load_manifest("manifest.json")["stremioAddonsConfig"]
+        self.assertEqual(config["issuer"], "https://stremio-addons.net")
+        self.assertTrue(config["signature"].startswith("eyJ"))
+        self.assertGreater(len(config["signature"]), 100)
+
+    def test_logo_asset_is_published(self):
+        manifest = self.load_manifest("manifest.json")
+        self.assertEqual(
+            manifest["logo"],
+            "https://dennisrosa.github.io/stremio-local-subtitles-manager/img/logo.png",
+        )
+        logo = ROOT / "img" / "logo.png"
+        self.assertTrue(logo.is_file())
+        self.assertEqual(logo.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertGreater(logo.stat().st_size, 1000)
+
     def test_configure_portal_exists(self):
         page = ROOT / "configure" / "index.html"
         self.assertTrue(page.is_file())

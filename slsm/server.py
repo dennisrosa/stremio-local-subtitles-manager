@@ -82,7 +82,12 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
             "name": "Stremio Local Subtitles Manager",
             "description": "Remote manager for local subtitles. Reinstall the add-on if the IP changes.",
             "idPrefixes": ["tt"],
+            "logo": "https://dennisrosa.github.io/stremio-local-subtitles-manager/img/logo.png",
             "resources": ["subtitles"],
+            "stremioAddonsConfig": {
+                "issuer": "https://stremio-addons.net",
+                "signature": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..ctb01iyoMUDFMTvO2_Dlkw.QEk32dDJmz17jXahzx0BsVPd5rS6ANSLHezhGKep5tC74H_Is7UrjDu0wxZjeYv-qtT3byBRgispNCARbOPqKB9xYlhR-6RK5eP3lPEXZuXG4HRQziIPSFTgl3EYWLED.Oohh-_6cDhqQF1b1a8B0SA"
+            },
             "types": ["movie", "series"],
             "catalogs": [],
             "behaviorHints": {
