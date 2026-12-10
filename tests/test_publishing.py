@@ -2,6 +2,8 @@ import json
 import unittest
 from pathlib import Path
 
+from slsm.version import __version__
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -23,6 +25,13 @@ class PublishingArtifactsTest(unittest.TestCase):
         self.assertEqual(
             self.load_manifest("manifest.json"),
             self.load_manifest("pages/manifest.json"),
+        )
+
+    def test_manifest_versions_match_package(self):
+        self.assertEqual(self.load_manifest("manifest.json")["version"], __version__)
+        self.assertEqual(
+            self.load_manifest("pages/manifest.json")["version"],
+            __version__,
         )
 
     def test_catalog_signature_is_present(self):

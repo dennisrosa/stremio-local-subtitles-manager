@@ -12,6 +12,11 @@ import logging
 import shutil
 
 try:  # package import (`slsm-server`, `import slsm`)
+    from .version import __version__
+except ImportError:  # pragma: no cover - allows `python slsm/server.py`
+    from version import __version__
+
+try:  # package import (`slsm-server`, `import slsm`)
     from .languages import (
         DEFAULT_LANGUAGE,
         LANGUAGE_COUNTRIES,
@@ -78,7 +83,7 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
     def get_manifest():
         manifest = {
             "id": "com.local.subtitles.manager",
-            "version": "1.0.0",
+            "version": __version__,
             "name": "Stremio Local Subtitles Manager",
             "description": "Remote manager for local subtitles. Reinstall the add-on if the IP changes.",
             "idPrefixes": ["tt"],

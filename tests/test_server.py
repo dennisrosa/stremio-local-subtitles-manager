@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from slsm.server import create_app, staging_list
+from slsm.version import __version__
 
 SUBTITLE_BODY = "1\n00:00:00,000 --> 00:00:01,000\nx\n"
 
@@ -109,6 +110,7 @@ class SubtitleEndpointsTest(unittest.TestCase):
             manifest["description"],
             "Remote manager for local subtitles. Reinstall the add-on if the IP changes.",
         )
+        self.assertEqual(manifest["version"], __version__)
         self.assertTrue(manifest["behaviorHints"]["configurable"])
         self.assertFalse(manifest["behaviorHints"]["configurationRequired"])
         self.assertEqual(
