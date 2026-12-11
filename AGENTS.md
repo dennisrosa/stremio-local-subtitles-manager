@@ -9,7 +9,7 @@ Single-process Python/Flask app: a Stremio subtitles add-on plus a small admin w
 - `slsm/server.py` — every route lives inside `create_app(storage_path, default_lang)`; the staging queue is the module-level `staging_list` (RAM only, lost on restart).
 - `slsm/languages.py` — subtitle language detection from file names. Single source of truth.
 - `slsm/templates/index.html` — one-page admin UI: inline vanilla JS, Bootstrap + flag-icons CDNs, PT/EN i18n (defaults to EN), no build step.
-- `pages/` — legacy GitHub Pages placeholder; the active Pages site is at the repo root (`manifest.json`, `index.html`, `configure/`) and is deployed by `.github/workflows/static.yml`.
+- `pages/` — **do not delete**: GitHub Pages publishes this folder and the stremio-addons.net site accesses it. `pages/manifest.json` is served at `/pages/manifest.json` and must stay identical to the root `manifest.json`; `pages/index.html` is part of that published path. The root `manifest.json`, `index.html` and `configure/` remain the primary entrypoints.
 - `PRD.md` — product spec, may lag the implementation.
 
 ## Commands
@@ -40,5 +40,7 @@ python -m unittest tests.test_languages.DetectLanguageTest.test_two_letter_codes
 - Subtitle badges use real SVG flags from `flag-icons`; the language→country map is `LANGUAGE_COUNTRIES` in `slsm/languages.py`, injected into the template by the `/` route. Keep its keys in sync with the canonical codes (`tests/test_languages.py` asserts this).
 - Stremio caches subtitle listings; while testing, reopen the video or restart/reinstall the add-on to see new tracks.
 - `slsm/version.py` is the package version source: `setup.py` reads it and the Flask manifest uses it. The static manifests (`manifest.json`, `pages/manifest.json`) still carry a literal version, and tests assert all of them match. `setup.py` installs only `slsm*` (never `tests`).
+- PyPI: `setup.py` carries the metadata and `README_PYPI.md` is the long description (relative README images break on PyPI, so keep this file self-contained). `PUBLISHING.md` documents Trusted Publishing; `.github/workflows/publish.yml` publishes on a GitHub release. Bump `slsm/version.py` and both static manifests before releasing; PyPI versions are immutable.
 - The root `manifest.json` is the **static discovery manifest** for GitHub Pages. It must keep `configurable: true` + `configurationRequired: true` and a reachable `/configure` portal (`configure/index.html`), or stremio-addons.net rejects the submission. The static site never serves subtitles; the portal installs the user's local server through a `stremio://` link. `tests/test_publishing.py` guards these files, and `pages/manifest.json` must stay identical to the root one.
+- **Never delete `pages/`.** It is published by GitHub Pages and accessed by stremio-addons.net; it is not a legacy placeholder. Keep `pages/manifest.json` identical to the root `manifest.json` (`tests/test_publishing.py` enforces this).
 - When behavior changes, update `README.md` and `PRD.md`; they are user-facing and their older claims were inaccurate on this topic.
