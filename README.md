@@ -66,16 +66,27 @@ Take a look at the continuous process flowing seamlessly from the player to our 
 
 ---
 
-## 📦 Easy Installation (CLI Daemon)
+## 📦 Installation
 
-The project was designed as a pip package module that registers a global executable straight to your Path.
+The project is distributed as the Python package **`slsm`**, which registers the global `slsm-server` command.
 
-Install it directly from the Git source:
+### From PyPI (recommended)
+
+```bash
+pip install slsm
+```
+
+PyPI page: <https://pypi.org/project/slsm/>
+
+### From source
+
 ```bash
 git clone https://github.com/dennisrosa/stremio-local-subtitles-manager.git
 cd stremio-local-subtitles-manager
 pip install -e .
 ```
+
+Both routes install the `slsm-server` command. The `start_server.bat` launcher below ships with the repository, not with the PyPI package — after a `pip install slsm`, run `slsm-server` directly.
 
 ### Windows one-click start
 
