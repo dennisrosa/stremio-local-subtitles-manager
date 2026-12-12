@@ -15,10 +15,10 @@ Meet the **Stremio Local Subtitles Manager**! This addon acts as a smart local l
 - **🎯 Smart Auto-Staging:** Catches organic subtitle errors during your natural Stremio/TV usage and documents these requests for your review and approval.
 - **📁 Dynamic Repository Management:** Clean visualization through the "Mega Grid Card", which efficiently filters series into episode-level folders avoiding clutter. The Web Server fetches interactive Titles and Posters using the official public Cinemeta API.
 - **🌐 Interface i18n:** The entire dashboard translates instantly (Client-Side Vanilla JS) between English (EN) and Brazilian Portuguese (PT-BR) seamlessly, opens in English by default, and caches the chosen language.
-- **🏷️ Subtitle language detection:** Subtitle tracks are labelled from their file names (ISO codes, language names and region tags) and displayed with real SVG country flags, so Stremio lists Portuguese, English, Spanish, German and dozens of other languages correctly. See [Subtitle language tags](#-subtitle-language-tags).
+- **🏷️ Subtitle language detection:** Subtitle tracks are labelled from their file names (ISO codes, language names and region tags) and displayed with real SVG country flags, so Stremio lists Portuguese, English, Spanish, German and dozens of other languages correctly. See [Subtitle language tags](#subtitle-language-tags).
 - **🚀 Simplified Inline Upload:** A frictionless system that allows you to click and push files directly from your Windows Explorer to the target folder with robust backend validation!
 
-## 🏷️ Subtitle language tags
+## Subtitle language tags
 
 Stremio does **not** tell subtitle add-ons which language the viewer wants. The add-on is called once per movie/episode and must return every track, each with its own `lang`, so SLSM derives the language from the **subtitle file name**.
 
