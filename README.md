@@ -165,16 +165,6 @@ The public site contains only:
 - `index.html` — redirects to the portal;
 - `img/` — screenshots used by this README.
 
-After pushing to `main`, the Pages workflow deploys automatically. Verify both before resubmitting:
-
-```text
-https://dennisrosa.github.io/stremio-local-subtitles-manager/manifest.json
-https://dennisrosa.github.io/stremio-local-subtitles-manager/configure/
-```
-
-(`/configure` returns a 301 to `/configure/`, which is expected on GitHub Pages.)
-
----
 
 ### License
 Free Software maintained as a contribution to the OpenSource ecosystem with care. Use and modify it at will! 🚀
