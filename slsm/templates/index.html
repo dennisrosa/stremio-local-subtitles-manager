@@ -104,14 +104,15 @@
                         <thead class="table-light">
                             <tr>
                                 <th class="px-3 text-center" style="width: 70px;" data-i18n="colPoster">Pôster</th>
-                                <th data-i18n="colTitle">Título (Cinemeta API)</th>
+                                <th style="cursor: pointer;" class="user-select-none" onclick="setRepoSort('title')" title="Sort by title"><span data-i18n="colTitle">Título (Cinemeta API)</span> <span id="sort-title" class="text-muted">⇅</span></th>
                                 <th data-i18n="colMediaRepo">Mídia</th>
+                                <th style="cursor: pointer;" class="user-select-none" onclick="setRepoSort('date')" title="Sort by date"><span data-i18n="colDate">Data</span> <span id="sort-date" class="text-muted">⇅</span></th>
                                 <th class="px-3" data-i18n="colSubs">Legendas Hospedadas</th>
                                 <th class="px-3 text-end" style="width: 150px;" data-i18n="colUpload">Upload & Gestão</th>
                             </tr>
                         </thead>
                         <tbody id="repo-table-body">
-                            <tr><td colspan="5" class="text-center text-muted py-4" data-i18n="loadRepo">Aguarde... Montando grade de diretórios.</td></tr>
+                            <tr><td colspan="6" class="text-center text-muted py-4" data-i18n="loadRepo">Aguarde... Montando grade de diretórios.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -145,9 +146,11 @@
                 colPoster: "Pôster",
                 colTitle: "Título (Cinemeta API)",
                 colMediaRepo: "Mídia",
+                colDate: "Data",
                 colSubs: "Legendas Hospedadas",
                 colUpload: "Upload & Gestão",
                 loadRepo: "Aguarde... Montando grade de diretórios.",
+                updatedAt: "Última atualização da pasta",
                 emptyRepo: "Nenhuma pasta autorizada/criada ainda no servidor local.",
                 imdbLocating: "⌛ Localizando IMDB...",
                 btnUpload: "📤",
@@ -193,9 +196,11 @@
                 colPoster: "Poster",
                 colTitle: "Title (Cinemeta API)",
                 colMediaRepo: "Media",
+                colDate: "Date",
                 colSubs: "Hosted Subtitles",
                 colUpload: "Upload & Manage",
                 loadRepo: "Please wait... Building directory grid.",
+                updatedAt: "Folder last updated",
                 emptyRepo: "No authorized/created local folders yet.",
                 imdbLocating: "⌛ Locating IMDB...",
                 btnUpload: "📤",
@@ -251,6 +256,58 @@
                 ? `<span class="fi fi-${country}"></span>`
                 : '<span aria-hidden="true">🌐</span>';
             return `<span class="badge bg-primary mb-1 me-1" title="${filename}">${visual} ${lang.toUpperCase()}</span>`;
+        }
+
+        function formatDate(timestamp) {
+            if (!timestamp) return '-';
+            const locale = currentLang === 'pt' ? 'pt-BR' : 'en-US';
+            return new Date(timestamp * 1000).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' });
+        }
+
+        // Repository grid state: rows are kept by path so they can be re-sorted.
+        let repoDirs = [];
+        let repoRows = {};
+        let repoSort = { field: 'date', dir: 'desc' };
+
+        function repoSortValue(d, field) {
+            if (field === 'date') return d.added_at || 0;
+            return (d.title || d.media_id || '').toLowerCase();
+        }
+
+        function setRepoSort(field) {
+            if (field !== 'title' && field !== 'date') return;
+            if (repoSort.field === field) {
+                repoSort.dir = repoSort.dir === 'asc' ? 'desc' : 'asc';
+            } else {
+                repoSort = { field, dir: field === 'title' ? 'asc' : 'desc' };
+            }
+            applyRepoSort();
+        }
+
+        function updateSortIndicators() {
+            ['title', 'date'].forEach(field => {
+                const el = document.getElementById(`sort-${field}`);
+                if (el) el.innerText = repoSort.field === field ? (repoSort.dir === 'asc' ? '▲' : '▼') : '⇅';
+            });
+        }
+
+        function applyRepoSort() {
+            const factor = repoSort.dir === 'asc' ? 1 : -1;
+            const locale = currentLang === 'pt' ? 'pt-BR' : 'en-US';
+            const sorted = [...repoDirs].sort((a, b) => {
+                const va = repoSortValue(a, repoSort.field);
+                const vb = repoSortValue(b, repoSort.field);
+                const cmp = typeof va === 'number' && typeof vb === 'number'
+                    ? va - vb
+                    : String(va).localeCompare(String(vb), locale, { numeric: true, sensitivity: 'base' });
+                return (cmp !== 0 ? cmp : a.path.localeCompare(b.path)) * factor;
+            });
+            const tbody = document.getElementById('repo-table-body');
+            sorted.forEach(d => {
+                const row = repoRows[d.path];
+                if (row) tbody.appendChild(row);
+            });
+            updateSortIndicators();
         }
 
         async function fetchStaged() {
@@ -336,18 +393,20 @@
 
         async function fetchDirectories() {
             const tbody = document.getElementById('repo-table-body');
-            tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4">${t('loadRepo')}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">${t('loadRepo')}</td></tr>`;
             try {
                 const response = await fetch('/directories');
                 const data = await response.json();
                 tbody.innerHTML = '';
+                repoDirs = data.directories || [];
+                repoRows = {};
                 
-                if(!data.directories || data.directories.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4">${t('emptyRepo')}</td></tr>`;
+                if(repoDirs.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">${t('emptyRepo')}</td></tr>`;
                     return;
                 }
 
-                for(const d of data.directories) {
+                for(const d of repoDirs) {
                     const tr = document.createElement('tr');
                     const isSeries = d.type === 'serie';
                     const epStr = isSeries && d.season ? `<br><small class="text-muted fw-bold">S${d.season} - E${d.episode}</small>` : '';
@@ -365,12 +424,13 @@
                         </td>
                         <td>
                             <strong id="title-${safeId}">${t('imdbLocating')}</strong>
-                            <div class="text-muted small">${d.media_id}</div>
                         </td>
                         <td>
                             <span class="badge bg-${isSeries ? 'info text-dark' : 'secondary text-white'} mb-1">${isSeries ? t('badgeSerie') : t('badgeMovie')}</span>
                             ${epStr}
+                            <div class="text-muted small">${d.media_id}</div>
                         </td>
+                        <td class="text-muted small text-nowrap" title="${t('updatedAt')}">📅 ${formatDate(d.added_at)}</td>
                         <td><div class="d-flex flex-wrap">${subsHtml}</div></td>
                         <td class="px-3">
                             <div class="d-flex justify-content-end align-items-center">
@@ -380,6 +440,7 @@
                             </div>
                         </td>
                     `;
+                    repoRows[d.path] = tr;
                     tbody.appendChild(tr);
 
                     // Cinemeta API fetch
@@ -389,6 +450,7 @@
                         .then(res => res.json())
                         .then(cmData => {
                             if(cmData && cmData.meta) {
+                                d.title = cmData.meta.name || '';
                                 document.getElementById(`title-${safeId}`).innerText = cmData.meta.name || "N/A";
                                 if(cmData.meta.poster) {
                                     document.getElementById(`img-${safeId}`).src = cmData.meta.poster;
@@ -396,11 +458,13 @@
                                     document.getElementById(`ph-${safeId}`).style.display = "none";
                                 }
                             } else { document.getElementById(`title-${safeId}`).innerText = t('titleUnknown'); }
+                            if(repoSort.field === 'title') applyRepoSort();
                         }).catch(e => {
                             document.getElementById(`title-${safeId}`).innerText = t('titleErr');
                         });
                     } catch(e){}
                 }
+                applyRepoSort();
             } catch(e) { console.error(e); }
         }
 

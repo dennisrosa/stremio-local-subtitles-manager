@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,10 +77,30 @@ class SubtitleEndpointsTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         directories = response.get_json()["directories"]
         self.assertEqual(len(directories), 1)
+        self.assertIn("added_at", directories[0])
         languages = {item["filename"]: item["lang"] for item in directories[0]["subtitles"]}
         self.assertEqual(languages["The.Matrix.1999.1080p.ger.srt"], "ger")
         self.assertEqual(languages["The.Matrix.1999.1080p.pt-BR.srt"], "por")
         self.assertEqual(languages["The.Matrix.1999.1080p.srt"], "eng")
+
+    def test_directories_are_sorted_newest_first(self):
+        movies = self.storage / "movies"
+        oldest = movies / "tt0000001"
+        middle = movies / "tt9999999"
+        oldest.mkdir()
+        middle.mkdir()
+        os.utime(movies / "tt0133093", (1_500_000_000, 1_500_000_000))
+        os.utime(oldest, (1_600_000_000, 1_600_000_000))
+        os.utime(middle, (1_700_000_000, 1_700_000_000))
+
+        directories = self.client.get("/directories").get_json()["directories"]
+
+        self.assertEqual(
+            [item["path"] for item in directories],
+            ["movies/tt9999999", "movies/tt0000001", "movies/tt0133093"],
+        )
+        self.assertEqual(directories[0]["added_at"], 1_700_000_000)
+        self.assertEqual(directories[-1]["added_at"], 1_500_000_000)
 
     def test_staging_has_no_fake_language(self):
         response = self.client.get("/subtitles/movie/tt9999999.json")

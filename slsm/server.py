@@ -232,10 +232,17 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
                     parts = rel_path.split('/')
                     if base == 'series' and len(parts) < 4: continue
                     
+                    # Unix timestamp of the folder, used to show the newest media first.
+                    try:
+                        added_at = int(os.path.getmtime(root))
+                    except OSError:
+                        added_at = 0
+
                     metadata = {
                         "path": rel_path,
                         "type": base[:-1],
-                        "media_id": parts[1]
+                        "media_id": parts[1],
+                        "added_at": added_at,
                     }
                     
                     if base == 'series' and len(parts) >= 4:
@@ -252,8 +259,9 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
 
                     metadata["subtitles"] = subs
                     valid_dirs.append(metadata)
-                    
-        valid_dirs.sort(key=lambda x: x["path"], reverse=True)
+
+        # Newest folders first; the path breaks ties so the order stays stable.
+        valid_dirs.sort(key=lambda x: (x["added_at"], x["path"]), reverse=True)
         return jsonify({"directories": valid_dirs})
 
     @app.route('/directory/<path:dir_path>', methods=['DELETE'])
