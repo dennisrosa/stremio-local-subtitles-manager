@@ -16,7 +16,7 @@
     ],
     "stremioAddonsConfig": {
         "issuer": "https://stremio-addons.net",
-        "signature": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..ctb01iyoMUDFMTvO2_Dlkw.QEk32dDJmz17jXahzx0BsVPd5rS6ANSLHezhGKep5tC74H_Is7UrjDu0wxZjeYv-qtT3byBRgispNCARbOPqKB9xYlhR-6RK5eP3lPEXZuXG4HRQziIPSFTgl3EYWLED.Oohh-_6cDhqQF1b1a8B0SA"
+		"signature": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..UmXkHkzLsbviSTx2HvLTEA.bfb8OlwdgRTGP0MXimDV58XTKMfmRw1PNty0UIrfSBAYg5OenilMiZCOWlT8332a0CaRGahkhbFB6BuQyCF6A7lm5g5PRTLs5fy2vlb0SLhWHnyFKAPmXxu9YSvdd2bY.WpiTTjA4vSHzppgAI8rRUg"
     },
     "types": [
         "movie",
