@@ -23,7 +23,7 @@ python -m unittest discover -s tests -v                           # full suite
 python -m unittest tests.test_languages.DetectLanguageTest.test_two_letter_codes -v
 ```
 
-- There is no Python lint/typecheck/CI, only `unittest` (stdlib; do not add pytest).
+- CI runs `unittest` on push/PR for Ubuntu and Windows on Python 3.9/3.12/3.14 (`.github/workflows/ci.yml`); there is no lint/typecheck (stdlib `unittest`; do not add pytest).
 - Tab-completion of test modules needs `tests/__init__.py`, which exists.
 - `unittest` prints to stderr; PowerShell may surface `NativeCommandError` even when the run ends `OK`.
 

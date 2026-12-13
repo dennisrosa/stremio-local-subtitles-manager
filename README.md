@@ -167,4 +167,5 @@ The public site contains only:
 
 
 ### License
-Free Software maintained as a contribution to the OpenSource ecosystem with care. Use and modify it at will! 🚀
+
+MIT © 2026 Dennis Rosa. See [LICENSE](LICENSE) for the full text.

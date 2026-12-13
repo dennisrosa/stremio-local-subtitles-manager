@@ -42,7 +42,7 @@
                     <div class="mb-4">
                         <h6 class="fw-bold" data-i18n="installLocalTitle">1. Instalação Local (Desktop)</h6>
                         <div class="input-group">
-                            <input type="text" class="form-control bg-light" value="http://localhost:3001/manifest.json" readonly id="url-local">
+                            <input type="text" class="form-control bg-light" value="{{ local_url }}/manifest.json" readonly id="url-local">
                             <button class="btn btn-primary" onclick="copyToClipboard('url-local')" data-i18n="btnCopyLink">Copiar Link</button>
                         </div>
                     </div>
@@ -50,7 +50,7 @@
                     <div>
                         <h6 class="fw-bold" data-i18n="installRemoteTitle">2. Instalação Remota (TV Box / Rede)</h6>
                         <div class="input-group">
-                            <input type="text" class="form-control bg-light" value="http://{{ lan_ip }}:3001/manifest.json" readonly id="url-remote">
+                            <input type="text" class="form-control bg-light" value="{{ remote_url }}/manifest.json" readonly id="url-remote">
                             <button class="btn btn-primary" onclick="copyToClipboard('url-remote')" data-i18n="btnCopyLink">Copiar Link</button>
                         </div>
                     </div>
@@ -141,6 +141,10 @@
                 errClear: "Erro ao limpar a fila do staging.",
                 btnApprove: "Aprovar Pasta",
                 titleApproved: "Autorizar construção das pastas físicas",
+                titleCancel: "Remover essa pendência do Staging",
+                btnCancelReq: "Cancelar",
+                confirmCancel: "Remover essa pendência do Staging?",
+                authPartial: "⚠️ Algumas pastas não puderam ser criadas:\n\n",
                 repoTitle: "📁 Repositório de Diretórios & Upload Local",
                 btnRefreshGrid: "🔄 Atualizar Grid",
                 colPoster: "Pôster",
@@ -191,6 +195,10 @@
                 errClear: "Error clearing staging queue.",
                 btnApprove: "Approve Dir",
                 titleApproved: "Authorize physical folder creation",
+                titleCancel: "Remove this request from Staging",
+                btnCancelReq: "Cancel",
+                confirmCancel: "Remove this request from Staging?",
+                authPartial: "⚠️ Some folders could not be created:\n\n",
                 repoTitle: "📁 Directory Repository & Local Upload",
                 btnRefreshGrid: "🔄 Refresh Grid",
                 colPoster: "Poster",
@@ -250,12 +258,18 @@
 
         const LANG_COUNTRY = {{ lang_countries | tojson }};
 
+        function esc(value) {
+            return String(value ?? '').replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+        }
+
         function langBadge(lang, filename) {
             const country = LANG_COUNTRY[lang];
             const visual = country
                 ? `<span class="fi fi-${country}"></span>`
                 : '<span aria-hidden="true">🌐</span>';
-            return `<span class="badge bg-primary mb-1 me-1" title="${filename}">${visual} ${lang.toUpperCase()}</span>`;
+            return `<span class="badge bg-primary mb-1 me-1" title="${esc(filename)}">${visual} ${esc(lang.toUpperCase())}</span>`;
         }
 
         function formatDate(timestamp) {
@@ -335,23 +349,24 @@
                     const tr = document.createElement('tr');
                     tr.innerHTML = `
                         <td class="px-3 text-center">
-                            <img src="" id="stage-img-${safeId}" alt="${req.media_id}" loading="lazy" style="width:40px; height:60px; object-fit: cover; border-radius: 4px; background: #ddd; display:none;">
+                            <img src="" id="stage-img-${safeId}" alt="${esc(req.media_id)}" loading="lazy" style="width:40px; height:60px; object-fit: cover; border-radius: 4px; background: #ddd; display:none;">
                             <div id="stage-ph-${safeId}" style="width:40px; height:60px; border-radius: 4px; background: #eee; border: 1px dashed #ccc; font-size:10px; display:flex; align-items:center; justify-content:center; color:#888;">N/A</div>
                         </td>
                         <td class="px-3">
                             <span class="badge bg-${isSeries ? 'info text-dark' : 'secondary text-white'} mb-1">${isSeries ? t('badgeSerie') : t('badgeMovie')}</span><br>
-                            <strong>${req.media_id}</strong>
+                            <strong>${esc(req.media_id)}</strong>
                         </td>
-                        <td>${sEp}</td>
+                        <td>${esc(sEp)}</td>
                         <td style="max-width: 280px;">
-                            <div class="text-truncate fw-medium" title="${filename}">${filename}</div>
-                            <small class="text-muted d-block text-truncate" title="${videoHash}">${videoHash}</small>
+                            <div class="text-truncate fw-medium" title="${esc(filename)}">${esc(filename)}</div>
+                            <small class="text-muted d-block text-truncate" title="${esc(videoHash)}">${esc(videoHash)}</small>
                         </td>
                         <td>
-                            <code class="text-secondary small">${req.target_dir}</code>
+                            <code class="text-secondary small">${esc(req.target_dir)}</code>
                         </td>
                         <td class="px-3">
-                            <button class="btn btn-success btn-sm w-100 mb-1" onclick="authorizeReq('${req.id}')" title="${t('titleApproved')}">${t('btnApprove')}</button>
+                            <button class="btn btn-success btn-sm w-100 mb-1" data-action="authorize" data-id="${esc(req.id)}" title="${t('titleApproved')}">${t('btnApprove')}</button>
+                            <button class="btn btn-outline-danger btn-sm w-100" data-action="cancel" data-id="${esc(req.id)}" title="${t('titleCancel')}">${t('btnCancelReq')}</button>
                         </td>
                     `;
                     tbody.appendChild(tr);
@@ -409,7 +424,7 @@
                 for(const d of repoDirs) {
                     const tr = document.createElement('tr');
                     const isSeries = d.type === 'serie';
-                    const epStr = isSeries && d.season ? `<br><small class="text-muted fw-bold">S${d.season} - E${d.episode}</small>` : '';
+                    const epStr = isSeries && d.season ? `<br><small class="text-muted fw-bold">S${esc(d.season)} - E${esc(d.episode)}</small>` : '';
                     
                     const safeId = d.path.replace(/[^a-zA-Z0-9]/g, '-');
                     
@@ -428,15 +443,15 @@
                         <td>
                             <span class="badge bg-${isSeries ? 'info text-dark' : 'secondary text-white'} mb-1">${isSeries ? t('badgeSerie') : t('badgeMovie')}</span>
                             ${epStr}
-                            <div class="text-muted small">${d.media_id}</div>
+                            <div class="text-muted small">${esc(d.media_id)}</div>
                         </td>
                         <td class="text-muted small text-nowrap" title="${t('updatedAt')}">📅 ${formatDate(d.added_at)}</td>
                         <td><div class="d-flex flex-wrap">${subsHtml}</div></td>
                         <td class="px-3">
                             <div class="d-flex justify-content-end align-items-center">
-                                <button class="btn btn-sm btn-success me-2 px-3 py-1 fw-bold shadow-sm" onclick="triggerDirectUpload('${safeId}')" title="${t('btnUpload')}">${t('btnUpload')}</button>
-                                <input type="file" id="up-${safeId}" style="display:none;" accept=".srt,.vtt,.ass" onchange="performDirectUpload(event, '${d.path}')">
-                                <button class="btn btn-sm btn-outline-danger px-2 border-0" onclick="deleteDir('${d.path}')" title="Excluir Episódio">🗑️</button>
+                                <button class="btn btn-sm btn-success me-2 px-3 py-1 fw-bold shadow-sm" data-action="upload" data-safe-id="${safeId}" title="${t('btnUpload')}">${t('btnUpload')}</button>
+                                <input type="file" id="up-${safeId}" data-path="${esc(d.path)}" style="display:none;" accept=".srt,.vtt,.ass,.ssa">
+                                <button class="btn btn-sm btn-outline-danger px-2 border-0" data-action="delete" data-path="${esc(d.path)}" title="Excluir Episódio">🗑️</button>
                             </div>
                         </td>
                     `;
@@ -470,23 +485,63 @@
 
         async function authorizeReq(id) {
             try {
-                await fetch('/authorize/' + id, {method: 'POST'});
+                const res = await fetch('/authorize/' + encodeURIComponent(id), {method: 'POST'});
+                if(!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    alert(data.error || t('failConnection'));
+                }
                 fetchStaged();
                 fetchDirectories();
-            } catch(e) { console.error(e); }
+            } catch(e) { alert(t('failConnection')); }
+        }
+
+        async function cancelStaged(id) {
+            if(!confirm(t('confirmCancel'))) return;
+            try {
+                const res = await fetch('/staged/' + encodeURIComponent(id), { method: 'DELETE' });
+                if(!res.ok) alert(t('failConnection'));
+                fetchStaged();
+            } catch(e) { alert(t('failConnection')); }
         }
 
         async function authorizeAll() {
             if(!confirm(t('confirmAuthAll'))) return;
             try {
-                await fetch('/authorize/all', {method: 'POST'});
+                const res = await fetch('/authorize/all', {method: 'POST'});
+                const data = await res.json().catch(() => ({}));
+                if(!res.ok) {
+                    alert(data.error || t('failConnection'));
+                } else if(data.failed && data.failed.length) {
+                    alert(t('authPartial') + data.failed.map(f => `${f.target_dir}: ${f.error}`).join('\n'));
+                }
                 fetchStaged();
                 fetchDirectories();
-            } catch(e) { console.error(e); }
+            } catch(e) { alert(t('failConnection')); }
         }
-        
-        function triggerDirectUpload(safeId) {
-            document.getElementById(`up-${safeId}`).click();
+
+        // Event delegation keeps listeners working when table rows are re-rendered.
+        function bindActions() {
+            const repoBody = document.getElementById('repo-table-body');
+            repoBody.addEventListener('click', e => {
+                const btn = e.target.closest('[data-action]');
+                if(!btn) return;
+                if(btn.dataset.action === 'upload') {
+                    document.getElementById(`up-${btn.dataset.safeId}`).click();
+                } else if(btn.dataset.action === 'delete') {
+                    deleteDir(btn.dataset.path);
+                }
+            });
+            repoBody.addEventListener('change', e => {
+                if(e.target.matches('input[type="file"][data-path]')) {
+                    performDirectUpload(e, e.target.dataset.path);
+                }
+            });
+            document.getElementById('staging-table-body').addEventListener('click', e => {
+                const btn = e.target.closest('[data-action]');
+                if(!btn) return;
+                if(btn.dataset.action === 'authorize') authorizeReq(btn.dataset.id);
+                else if(btn.dataset.action === 'cancel') cancelStaged(btn.dataset.id);
+            });
         }
 
         async function performDirectUpload(e, targetRel) {
@@ -521,7 +576,8 @@
         async function deleteDir(targetRel) {
             if(!confirm(t('confirmDelDir'))) return;
             try {
-                const res = await fetch('/directory/' + targetRel, { method: 'DELETE' });
+                const encoded = targetRel.split('/').map(encodeURIComponent).join('/');
+                const res = await fetch('/directory/' + encoded, { method: 'DELETE' });
                 if(res.ok) fetchDirectories();
                 else alert(t('errDelDir'));
             } catch(e) {
@@ -541,6 +597,7 @@
              if (window.initDone) return;
              window.initDone = true;
              try {
+                 bindActions();
                  applyLang();
                  fetchStaged();
                  fetchDirectories();

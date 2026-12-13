@@ -1,10 +1,11 @@
 import os
-import json
+import re
 import uuid
 import time
 import argparse
+import threading
 from collections import Counter
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 from flask import Flask, jsonify, request, send_from_directory, render_template
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
@@ -34,12 +35,86 @@ except ImportError:  # pragma: no cover - allows `python slsm/server.py`
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger('stremio_addon')
 
+SUBTITLE_EXTENSIONS = ('.srt', '.vtt', '.ass', '.ssa')
+STAGING_TTL_SECONDS = 24 * 60 * 60
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+
+# Stremio sends IDs such as `tt0133093` or `tt0944947:1:1`.
+VIDEO_ID_RE = re.compile(r'^(tt\d+)(?::(\d+))?(?::(\d+))?$')
+# The same ID appears as `tt0944947_1_1` in the direct subtitle URL.
+DIRECT_ID_RE = re.compile(r'^(tt\d+)(?:_(\d+))?(?:_(\d+))?$')
+
 # Memória de Staging em memória RAM do module level
 staging_list = []
+staging_lock = threading.Lock()
+
+
+def _storage_root(storage_path):
+    return os.path.realpath(os.path.abspath(storage_path))
+
+
+def _safe_join(storage_path, relative_path):
+    """Resolve ``relative_path`` under the storage root.
+
+    Returns the absolute path, or ``None`` when it escapes the storage,
+    points at the storage root itself or is invalid. ``realpath`` plus
+    ``commonpath`` rejects siblings that share a prefix (``C:\\data`` vs
+    ``C:\\data_evil``), unlike a plain ``startswith`` check.
+    """
+    root = _storage_root(storage_path)
+    try:
+        target = os.path.realpath(os.path.join(root, relative_path))
+    except (OSError, ValueError):
+        return None
+    root_cmp = os.path.normcase(root)
+    target_cmp = os.path.normcase(target)
+    try:
+        common = os.path.commonpath([root_cmp, target_cmp])
+    except ValueError:  # different drives on Windows
+        return None
+    if common != root_cmp or target_cmp == root_cmp:
+        return None
+    return target
+
+
+def _safe_target(storage_path, target_dir):
+    """Validate an absolute path (e.g. a staged target_dir) against the storage."""
+    try:
+        relative = os.path.relpath(target_dir, _storage_root(storage_path))
+    except ValueError:
+        return None
+    return _safe_join(storage_path, relative)
+
+
+def _relative_parts(relative_path):
+    return [part for part in relative_path.replace('\\', '/').split('/') if part not in ('', '.')]
+
+
+def _is_media_path(relative_path):
+    """Media paths are ``movies/{id}`` or ``series/{id}/...``, never the root or a base folder."""
+    parts = _relative_parts(relative_path)
+    return len(parts) >= 2 and parts[0] in ('movies', 'series')
+
+
+def _prune_staging_locked():
+    """Drop staging entries older than the TTL. The caller must hold ``staging_lock``."""
+    cutoff = time.time() - STAGING_TTL_SECONDS
+    staging_list[:] = [item for item in staging_list if item.get('detected_at', 0) >= cutoff]
+
+
+def _parse_video_id(media_id):
+    match = VIDEO_ID_RE.match(media_id or '')
+    if not match:
+        return None
+    season = int(match.group(2)) if match.group(2) is not None else None
+    episode = int(match.group(3)) if match.group(3) is not None else None
+    return match.group(1), season, episode
+
 
 def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
     app = Flask(__name__)
     CORS(app)
+    app.config['MAX_CONTENT_LENGTH'] = MAX_UPLOAD_BYTES
 
     default_lang = resolve_language(default_lang)
     os.makedirs(storage_path, exist_ok=True)
@@ -75,9 +150,19 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
             s.connect(("8.8.8.8", 80))
             lan_ip = s.getsockname()[0]
             s.close()
-        except:
+        except OSError:
             pass
-        return render_template('index.html', lan_ip=lan_ip, lang_countries=LANGUAGE_COUNTRIES)
+        # Use the port the request came in on, so --port is reflected in the modal.
+        port = urlsplit(request.host_url).port
+        suffix = f":{port}" if port and port not in (80, 443) else ""
+        local_url = f"http://localhost{suffix}"
+        remote_url = f"http://{lan_ip}{suffix}"
+        return render_template(
+            'index.html',
+            lang_countries=LANGUAGE_COUNTRIES,
+            local_url=local_url,
+            remote_url=remote_url,
+        )
 
     @app.route('/manifest.json')
     def get_manifest():
@@ -108,25 +193,19 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
     @app.route('/subtitles/<media_type>/<media_id>/<extra>.json')
     def get_subtitles(media_type, media_id, extra=None):
         logger.info(f"Busca de Legenda (Stremio): type={media_type}, id={media_id}, extra={extra}")
-        
-        movie_id = media_id
-        season = None
-        episode = None
-        
-        if media_type == 'series' and ':' in media_id:
-            parts = media_id.split(':')
-            if len(parts) >= 3:
-                movie_id = parts[0]
-                season = int(parts[1])
-                episode = int(parts[2])
+
+        parsed = _parse_video_id(media_id)
+        if parsed is None:
+            logger.warning(f"-> ID inválido recebido do Stremio: {media_id!r}. Requisição ignorada.")
+            return jsonify({"subtitles": []})
+        movie_id, season, episode = parsed
 
         if media_type == 'movie':
             target_dir = os.path.join(storage_path, 'movies', movie_id)
+        elif season is not None and episode is not None:
+            target_dir = os.path.join(storage_path, 'series', movie_id, f"season_{season:02d}", f"episode_{episode:02d}")
         else:
-            if season is not None and episode is not None:
-                target_dir = os.path.join(storage_path, 'series', movie_id, f"season_{season:02d}", f"episode_{episode:02d}")
-            else:
-                target_dir = os.path.join(storage_path, 'series', movie_id)
+            target_dir = os.path.join(storage_path, 'series', movie_id)
 
         target_dir_abs = os.path.abspath(target_dir)
 
@@ -134,9 +213,9 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
         files_found = []
         if os.path.exists(target_dir_abs):
             for f in os.listdir(target_dir_abs):
-                if f.lower().endswith(('.srt', '.vtt', '.ass')):
+                if f.lower().endswith(SUBTITLE_EXTENSIONS):
                     files_found.append(f)
-        
+
         if files_found:
             logger.info(f"-> SUCESSO: Foram encontradas {len(files_found)} legendas em {target_dir_abs}")
             detected = {file: detect_language(file) or default_lang for file in files_found}
@@ -158,66 +237,124 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
                     entry["label"] = file
                 subtitles_data.append(entry)
             return jsonify({"subtitles": subtitles_data})
-        
-        global staging_list
-        already_staged = any(s.get('media_id') == movie_id and s.get('season') == season and s.get('episode') == episode for s in staging_list)
-        if not already_staged:
-            extra_info = {}
-            if extra:
-                for pair in extra.split('&'):
-                    if '=' in pair:
-                        k, v = pair.split('=', 1)
-                        extra_info[k] = v
-                        
-            new_staging = {
-                "id": str(uuid.uuid4()),
-                "type": media_type,
-                "media_id": movie_id,
-                "season": season,
-                "episode": episode,
-                "target_dir": target_dir_abs,
-                "detected_at": int(time.time()),
-                "extra_info": extra_info
+
+        extra_info = {}
+        if extra:
+            # parse_qs decodes values and survives `&`/`=` inside them.
+            extra_info = {
+                key: values[-1]
+                for key, values in parse_qs(extra, keep_blank_values=True).items()
+                if values
             }
-            staging_list.append(new_staging)
-            logger.warning(f"-> NÃO ENCONTRADO localmente. Requisição para a criação da base de {movie_id} adicionada ao Staging.")
-        else:
-            logger.info(f"-> NÃO ENCONTRADO localmente (Mas a pendência estrutural do ID {movie_id} já consta no Staging).")
+
+        with staging_lock:
+            _prune_staging_locked()
+            existing = next(
+                (
+                    s for s in staging_list
+                    if s.get('media_id') == movie_id
+                    and s.get('season') == season
+                    and s.get('episode') == episode
+                ),
+                None,
+            )
+            if existing:
+                # A later request may carry filename/videoHash the first one lacked.
+                existing['extra_info'].update(extra_info)
+                existing['target_dir'] = target_dir_abs
+                logger.info(f"-> NÃO ENCONTRADO localmente (pendência de {movie_id} já no Staging, metadados atualizados).")
+            else:
+                staging_list.append({
+                    "id": str(uuid.uuid4()),
+                    "type": media_type,
+                    "media_id": movie_id,
+                    "season": season,
+                    "episode": episode,
+                    "target_dir": target_dir_abs,
+                    "detected_at": int(time.time()),
+                    "extra_info": extra_info,
+                })
+                logger.warning(f"-> NÃO ENCONTRADO localmente. Requisição para a criação da base de {movie_id} adicionada ao Staging.")
 
         return jsonify({"subtitles": []})
 
     @app.route('/staged', methods=['GET'])
     def get_staged():
-        return jsonify({"pending": staging_list})
+        with staging_lock:
+            _prune_staging_locked()
+            pending = [
+                dict(item, extra_info=dict(item.get('extra_info', {})))
+                for item in staging_list
+            ]
+        return jsonify({"pending": pending})
+
+    @app.route('/staged/<req_id>', methods=['DELETE'])
+    def cancel_staged(req_id):
+        with staging_lock:
+            before = len(staging_list)
+            staging_list[:] = [s for s in staging_list if s['id'] != req_id]
+            removed = before - len(staging_list)
+        if not removed:
+            return jsonify({"error": "Not found in staging"}), 404
+        logger.info(f"-> CANCELADO: pendência {req_id} removida do Staging.")
+        return jsonify({"status": "ok"})
 
     @app.route('/staged/all', methods=['DELETE'])
     def clear_staged():
-        global staging_list
-        staging_list.clear()
+        with staging_lock:
+            staging_list.clear()
         logger.info("-> TODAS as pendencias do Staging foram esvaziadas globalmente via UI.")
         return jsonify({"status": "ok", "message": "Queue cleared"}), 200
 
     @app.route('/authorize/<req_id>', methods=['POST'])
     def authorize_staged(req_id):
-        global staging_list
-        item = next((s for s in staging_list if s['id'] == req_id), None)
-        if not item:
-            return jsonify({"error": "Not found in staging"}), 404
-            
-        os.makedirs(item['target_dir'], exist_ok=True)
-        staging_list = [s for s in staging_list if s['id'] != req_id]
-        logger.info(f"-> AUTORIZADO: Pasta {item['target_dir']} física foi criada.")
+        with staging_lock:
+            _prune_staging_locked()
+            item = next((s for s in staging_list if s['id'] == req_id), None)
+            if not item:
+                return jsonify({"error": "Not found in staging"}), 404
+
+            target = _safe_target(storage_path, item['target_dir'])
+            if target is None:
+                return jsonify({"error": "Caminho inválido"}), 400
+
+            try:
+                os.makedirs(target, exist_ok=True)
+            except OSError as exc:
+                logger.error(f"-> FALHA AO AUTORIZAR {target}: {exc}")
+                return jsonify({"error": str(exc)}), 500
+
+            staging_list[:] = [s for s in staging_list if s['id'] != req_id]
+        logger.info(f"-> AUTORIZADO: Pasta {target} física foi criada.")
         return jsonify({"status": "ok"})
 
     @app.route('/authorize/all', methods=['POST'])
     def authorize_all():
-        global staging_list
-        for item in staging_list:
-            os.makedirs(item['target_dir'], exist_ok=True)
-        count = len(staging_list)
-        staging_list.clear()
-        logger.info(f"-> TODAS PASTAS AUTORIZADAS: {count} diretórios construídos fisicamente no disco.")
-        return jsonify({"status": "ok", "created": count})
+        created = []
+        failed = []
+        with staging_lock:
+            _prune_staging_locked()
+            for item in list(staging_list):
+                target = _safe_target(storage_path, item['target_dir'])
+                if target is None:
+                    failed.append({"id": item['id'], "target_dir": item['target_dir'], "error": "Caminho inválido"})
+                    continue
+                try:
+                    os.makedirs(target, exist_ok=True)
+                    created.append(item['id'])
+                except OSError as exc:
+                    logger.error(f"-> FALHA AO AUTORIZAR {target}: {exc}")
+                    failed.append({"id": item['id'], "target_dir": item['target_dir'], "error": str(exc)})
+
+            created_ids = set(created)
+            staging_list[:] = [s for s in staging_list if s['id'] not in created_ids]
+
+        logger.info(f"-> AUTORIZAÇÃO EM LOTE: {len(created)} pastas criadas, {len(failed)} falharam.")
+        return jsonify({
+            "status": "ok" if not failed else "partial",
+            "created": len(created),
+            "failed": failed,
+        })
 
     @app.route('/directories', methods=['GET'])
     def list_created_directories():
@@ -227,11 +364,13 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
             if os.path.exists(base_path):
                 for root, d_names, f_names in os.walk(base_path):
                     rel_path = os.path.relpath(root, storage_path).replace('\\', '/')
-                    if rel_path == base: continue
-                    
+                    if rel_path == base:
+                        continue
+
                     parts = rel_path.split('/')
-                    if base == 'series' and len(parts) < 4: continue
-                    
+                    if base == 'series' and len(parts) < 4:
+                        continue
+
                     # Unix timestamp of the folder, used to show the newest media first.
                     try:
                         added_at = int(os.path.getmtime(root))
@@ -244,14 +383,19 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
                         "media_id": parts[1],
                         "added_at": added_at,
                     }
-                    
+
                     if base == 'series' and len(parts) >= 4:
-                        metadata["season"] = parts[2].split('_')[1]
-                        metadata["episode"] = parts[3].split('_')[1]
-                        
+                        # Malformed folders must not break the whole listing.
+                        season_match = re.fullmatch(r'season_(\d+)', parts[2])
+                        episode_match = re.fullmatch(r'episode_(\d+)', parts[3])
+                        if season_match:
+                            metadata["season"] = season_match.group(1)
+                        if episode_match:
+                            metadata["episode"] = episode_match.group(1)
+
                     subs = []
                     for f in sorted(f_names):
-                        if f.lower().endswith(('.srt', '.vtt', '.ass')):
+                        if f.lower().endswith(SUBTITLE_EXTENSIONS):
                             subs.append({
                                 "filename": f,
                                 "lang": detect_language(f) or default_lang,
@@ -266,16 +410,18 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
 
     @app.route('/directory/<path:dir_path>', methods=['DELETE'])
     def delete_directory(dir_path):
-        target_abs = os.path.abspath(os.path.join(storage_path, dir_path))
-        if not target_abs.startswith(os.path.abspath(storage_path)):
+        if not _is_media_path(dir_path):
             return jsonify({"error": "Caminho inválido"}), 400
-            
+        target_abs = _safe_join(storage_path, dir_path)
+        if target_abs is None:
+            return jsonify({"error": "Caminho inválido"}), 400
+
         if os.path.exists(target_abs) and os.path.isdir(target_abs):
             try:
                 shutil.rmtree(target_abs)
                 logger.info(f"-> DELETE DE SUCESSO: O diretório em folha {target_abs} foi explodido junto à todas suas legendas associadas.")
                 return jsonify({"status": "ok"})
-            except Exception as e:
+            except OSError as e:
                 return jsonify({"error": str(e)}), 500
         return jsonify({"error": "Diretório não encontrado ou inexistente"}), 404
 
@@ -283,52 +429,62 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
     def perform_upload():
         if 'file' not in request.files:
             return jsonify({"error": "Arquivo não providenciado"}), 400
-            
+
         file = request.files['file']
         target_rel = request.form.get('target_dir')
         if not file or file.filename == '':
             return jsonify({"error": "Nome de arquivo vazio"}), 400
         if not target_rel:
             return jsonify({"error": "Destino não informado"}), 400
-            
-        if not file.filename.lower().endswith(('.srt', '.vtt', '.ass')):
-            return jsonify({"error": "Restrito a arquivos de legenda (.srt, .vtt, .ass)"}), 400
-            
-        target_abs = os.path.abspath(os.path.join(storage_path, target_rel))
-        if not target_abs.startswith(os.path.abspath(storage_path)):
+
+        if not file.filename.lower().endswith(SUBTITLE_EXTENSIONS):
+            return jsonify({"error": "Restrito a arquivos de legenda (.srt, .vtt, .ass, .ssa)"}), 400
+
+        if not _is_media_path(target_rel):
+            return jsonify({"error": "Destino inválido"}), 400
+        target_abs = _safe_join(storage_path, target_rel)
+        if target_abs is None:
             return jsonify({"error": "Caminho inválido"}), 400
-            
-        if not os.path.exists(target_abs):
+
+        if not os.path.isdir(target_abs):
             return jsonify({"error": "Caminho root estipulado não se encontra criado fisicamente (400 Bad Request)"}), 400
-            
+
         filename = secure_filename(file.filename)
+        if not filename or not filename.lower().endswith(SUBTITLE_EXTENSIONS):
+            return jsonify({"error": "Nome de arquivo inválido"}), 400
+
         dest = os.path.join(target_abs, filename)
-        file.save(dest)
+        if os.path.exists(dest):
+            return jsonify({"error": f"O arquivo {filename} já existe nessa pasta. Renomeie antes de enviar."}), 409
+
+        try:
+            file.save(dest)
+        except OSError as exc:
+            return jsonify({"error": f"Falha ao salvar o arquivo: {exc}"}), 500
         logger.info(f"-> UPLOAD DE SUCESSO: Arquivo {filename} populou a pasta local -> {dest}")
-        
+
         return jsonify({"status": "ok", "message": "Uploaded successfully to " + filename})
 
     @app.route('/direct_subtitle/<media_type>/<media_id>/<filename>')
     def serve_direct_subtitle(media_type, media_id, filename):
-        movie_id = media_id
-        season = None
-        episode = None
-        
-        if media_type == 'series' and '_' in media_id:
-            parts = media_id.split('_')
-            if len(parts) >= 3:
-                movie_id = parts[0]
-                season = int(parts[1])
-                episode = int(parts[2])
+        match = DIRECT_ID_RE.match(media_id)
+        if not match:
+            return jsonify({"error": "ID inválido"}), 400
+        movie_id = match.group(1)
+        season = int(match.group(2)) if match.group(2) is not None else None
+        episode = int(match.group(3)) if match.group(3) is not None else None
 
         if media_type == 'movie':
             target_dir = os.path.join(storage_path, 'movies', movie_id)
-        else:
+        elif season is not None and episode is not None:
             target_dir = os.path.join(storage_path, 'series', movie_id, f"season_{season:02d}", f"episode_{episode:02d}")
+        else:
+            return jsonify({"error": "Temporada e episódio são obrigatórios para séries"}), 400
 
         return send_from_directory(os.path.abspath(target_dir), filename)
 
     return app
+
 
 def main():
     parser = argparse.ArgumentParser(description="SLSM - Stremio Local Subtitles Manager")
@@ -336,17 +492,17 @@ def main():
     parser.add_argument("--port", type=int, default=3001, help="Porta para rodar o servidor web")
     parser.add_argument("--storage-path", type=str, default="./subtitles_data", help="Caminho recursivo raiz para gerenciar e armazenar the legendas")
     parser.add_argument("--default-lang", type=str, default=DEFAULT_LANGUAGE, help="Idioma assumido quando o nome do arquivo nao traz uma tag (default: eng)")
-    
+
     args = parser.parse_args()
 
     try:
         default_lang = resolve_language(args.default_lang)
     except ValueError as exc:
         parser.error(str(exc))
-    
+
     logger.info(f"Iniciando SLSM Server no Host {args.host}:{args.port} | Pasta local storage principal fixada em: {os.path.abspath(args.storage_path)}")
     logger.info(f"Idioma padrao para legendas sem tag: {default_lang}")
-    
+
     # Debug False for running as package daemon safely
     app = create_app(args.storage_path, default_lang=default_lang)
     app.run(host=args.host, port=args.port, debug=False)

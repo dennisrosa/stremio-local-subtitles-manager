@@ -1,10 +1,13 @@
+import io
 import os
+import shutil
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from slsm.server import create_app, staging_list
+from slsm.server import STAGING_TTL_SECONDS, create_app, staging_list
 from slsm.version import __version__
 
 SUBTITLE_BODY = "1\n00:00:00,000 --> 00:00:01,000\nx\n"
@@ -159,6 +162,126 @@ class SubtitleEndpointsTest(unittest.TestCase):
         self.assertIn('"br"', body)
         self.assertIn("sls_lang_v2", body)
         self.assertIn("fi fi-br", body)
+
+    def test_index_uses_request_port(self):
+        body = self.client.get("/", base_url="http://localhost:8080").get_data(as_text=True)
+        self.assertIn("http://localhost:8080/manifest.json", body)
+        self.assertIn(":8080/manifest.json", body)
+
+    def test_dashboard_escapes_html_and_uses_data_actions(self):
+        body = self.client.get("/").get_data(as_text=True)
+        self.assertIn("function esc(", body)
+        self.assertNotIn("onclick=\"authorizeReq", body)
+        self.assertNotIn("onclick=\"deleteDir", body)
+        self.assertIn('data-action="authorize"', body)
+        self.assertIn('data-action="delete"', body)
+
+    def test_subtitle_id_traversal_is_rejected(self):
+        response = self.client.get("/subtitles/movie/..%5C..%5Cevil.json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"subtitles": []})
+        self.assertEqual(self.client.get("/staged").get_json()["pending"], [])
+
+    def test_delete_rejects_root_and_outside_paths(self):
+        movies = self.storage / "movies"
+        sibling = Path(str(self.storage) + "_evil")
+        sibling.mkdir()
+        try:
+            (sibling / "keep.txt").write_text("x")
+            for path in (
+                "movies",
+                f"..\\{sibling.name}",
+                "movies\\..\\..",
+            ):
+                with self.subTest(path=path):
+                    response = self.client.delete("/directory/" + path)
+                    self.assertEqual(response.status_code, 400)
+            self.assertTrue(movies.is_dir())
+            self.assertTrue((sibling / "keep.txt").is_file())
+        finally:
+            shutil.rmtree(sibling, ignore_errors=True)
+
+    def test_upload_rejects_outside_target_and_duplicates(self):
+        target = self.storage / "movies" / "tt0133093"
+
+        def upload(name, target_dir):
+            return self.client.post(
+                "/upload",
+                data={
+                    "file": (io.BytesIO(SUBTITLE_BODY.encode()), name),
+                    "target_dir": target_dir,
+                },
+                content_type="multipart/form-data",
+            )
+
+        sibling = Path(str(self.storage) + "_evil")
+        sibling.mkdir()
+        try:
+            self.assertEqual(upload("x.srt", f"..\\{sibling.name}").status_code, 400)
+            self.assertEqual(upload("x.srt", "movies").status_code, 400)
+            self.assertEqual(upload("ok.ssa", "movies/tt0133093").status_code, 200)
+            self.assertTrue((target / "ok.ssa").is_file())
+            self.assertEqual(upload("ok.ssa", "movies/tt0133093").status_code, 409)
+        finally:
+            shutil.rmtree(sibling, ignore_errors=True)
+
+    def test_direct_series_without_episode_is_400(self):
+        response = self.client.get("/direct_subtitle/series/tt0944947/file.srt")
+        self.assertEqual(response.status_code, 400)
+
+    def test_directories_ignores_malformed_series_folder(self):
+        bad = self.storage / "series" / "tt1111111" / "foo" / "bar"
+        bad.mkdir(parents=True)
+        (bad / "x.srt").write_text(SUBTITLE_BODY, encoding="utf-8")
+
+        response = self.client.get("/directories")
+
+        self.assertEqual(response.status_code, 200)
+        entry = next(
+            d for d in response.get_json()["directories"]
+            if d["path"] == "series/tt1111111/foo/bar"
+        )
+        self.assertNotIn("season", entry)
+        self.assertNotIn("episode", entry)
+
+    def test_authorize_all_keeps_failed_items(self):
+        self.client.get("/subtitles/movie/tt1111112.json")
+        self.client.get("/subtitles/movie/tt1111113.json")
+        # A file where the folder should be makes makedirs fail for this item only.
+        (self.storage / "movies" / "tt1111112").write_text("not a folder")
+
+        response = self.client.post("/authorize/all")
+
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertEqual(data["created"], 1)
+        self.assertEqual(len(data["failed"]), 1)
+        self.assertTrue((self.storage / "movies" / "tt1111113").is_dir())
+        pending = self.client.get("/staged").get_json()["pending"]
+        self.assertEqual([item["media_id"] for item in pending], ["tt1111112"])
+
+    def test_staging_ttl_expires_old_items(self):
+        self.client.get("/subtitles/movie/tt2222222.json")
+        staging_list[0]["detected_at"] = int(time.time()) - STAGING_TTL_SECONDS - 1
+        self.assertEqual(self.client.get("/staged").get_json()["pending"], [])
+
+    def test_staging_item_is_updated_with_extra(self):
+        self.client.get("/subtitles/movie/tt3333333/filename=First.mkv.json")
+        self.client.get("/subtitles/movie/tt3333333/filename=Second%20Movie.mkv&videoHash=abc.json")
+
+        pending = self.client.get("/staged").get_json()["pending"]
+
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]["extra_info"]["filename"], "Second Movie.mkv")
+        self.assertEqual(pending[0]["extra_info"]["videoHash"], "abc")
+
+    def test_cancel_staged_item(self):
+        self.client.get("/subtitles/movie/tt4444444.json")
+        item_id = self.client.get("/staged").get_json()["pending"][0]["id"]
+
+        self.assertEqual(self.client.delete(f"/staged/{item_id}").status_code, 200)
+        self.assertEqual(self.client.get("/staged").get_json()["pending"], [])
+        self.assertEqual(self.client.delete(f"/staged/{item_id}").status_code, 404)
 
 
 if __name__ == "__main__":
