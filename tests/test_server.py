@@ -190,13 +190,25 @@ class SubtitleEndpointsTest(unittest.TestCase):
             (sibling / "keep.txt").write_text("x")
             for path in (
                 "movies",
-                f"..\\{sibling.name}",
-                "movies\\..\\..",
+                f"../{sibling.name}",
+                "movies/../..",
             ):
                 with self.subTest(path=path):
                     response = self.client.delete("/directory/" + path)
                     self.assertEqual(response.status_code, 400)
             self.assertTrue(movies.is_dir())
+            self.assertTrue((sibling / "keep.txt").is_file())
+        finally:
+            shutil.rmtree(sibling, ignore_errors=True)
+
+    @unittest.skipUnless(os.name == 'nt', "backslash is a separator only on Windows")
+    def test_delete_rejects_windows_backslash_traversal(self):
+        sibling = Path(str(self.storage) + "_evil")
+        sibling.mkdir()
+        try:
+            (sibling / "keep.txt").write_text("x")
+            response = self.client.delete("/directory/" + f"..\\{sibling.name}")
+            self.assertEqual(response.status_code, 400)
             self.assertTrue((sibling / "keep.txt").is_file())
         finally:
             shutil.rmtree(sibling, ignore_errors=True)
@@ -217,7 +229,7 @@ class SubtitleEndpointsTest(unittest.TestCase):
         sibling = Path(str(self.storage) + "_evil")
         sibling.mkdir()
         try:
-            self.assertEqual(upload("x.srt", f"..\\{sibling.name}").status_code, 400)
+            self.assertEqual(upload("x.srt", f"../{sibling.name}").status_code, 400)
             self.assertEqual(upload("x.srt", "movies").status_code, 400)
             self.assertEqual(upload("ok.ssa", "movies/tt0133093").status_code, 200)
             self.assertTrue((target / "ok.ssa").is_file())
