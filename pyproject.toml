@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "slsm"
+dynamic = ["version"]
+description = "Self-hosted Stremio add-on for managing local subtitles"
+readme = "README_PYPI.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Dennis Rosa" }]
+keywords = ["stremio", "subtitles", "addon", "flask", "local"]
+dependencies = [
+    "Flask>=3.0.0",
+    "Flask-Cors>=4.0.0",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Web Environment",
+    "Framework :: Flask",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Internet :: WWW/HTTP :: HTTP Servers",
+    "Topic :: Multimedia :: Video",
+]
+
+[project.urls]
+Homepage = "https://github.com/dennisrosa/stremio-local-subtitles-manager"
+Repository = "https://github.com/dennisrosa/stremio-local-subtitles-manager"
+Issues = "https://github.com/dennisrosa/stremio-local-subtitles-manager/issues"
+
+[project.scripts]
+slsm-server = "slsm.server:main"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["slsm", "slsm.*"]
+
+[tool.setuptools.package-data]
+slsm = ["templates/*.html"]
+
+[tool.setuptools.dynamic]
+version = { attr = "slsm.version.__version__" }
+
+[tool.ruff]
+target-version = "py39"
+line-length = 120

@@ -40,7 +40,9 @@ jobs:
           import os, re, sys
           source = open("slsm/version.py", encoding="utf-8").read()
           version = re.search(r'__version__ = "([^"]+)"', source).group(1)
-          tag = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          tag = os.environ["GITHUB_REF_NAME"]
+          # Strip a single leading "v" (do not use lstrip, which would accept "vv1.0.1").
+          tag = tag[1:] if tag.startswith("v") else tag
           if tag != version:
               sys.exit(f"tag {tag} != package version {version}")
           PY

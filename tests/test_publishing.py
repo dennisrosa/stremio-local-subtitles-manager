@@ -2,6 +2,11 @@ import json
 import unittest
 from pathlib import Path
 
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.9/3.10
+    tomllib = None
+
 from slsm.version import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,6 +66,31 @@ class PublishingArtifactsTest(unittest.TestCase):
     def test_site_root_redirects_to_configure(self):
         index = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("configure/", index)
+
+    @unittest.skipIf(tomllib is None, "tomllib requires Python 3.11+")
+    def test_pyproject_metadata(self):
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        project = pyproject["project"]
+
+        self.assertEqual(project["name"], "slsm")
+        self.assertEqual(project["dynamic"], ["version"])
+        self.assertEqual(project["requires-python"], ">=3.9")
+        self.assertEqual(project["license"], "MIT")
+        self.assertEqual(
+            pyproject["tool"]["setuptools"]["dynamic"]["version"],
+            {"attr": "slsm.version.__version__"},
+        )
+        self.assertEqual(
+            project["scripts"],
+            {"slsm-server": "slsm.server:main"},
+        )
+        self.assertIn(
+            "templates/*.html",
+            pyproject["tool"]["setuptools"]["package-data"]["slsm"],
+        )
+        self.assertIn("Flask>=3.0.0", project["dependencies"])
+        self.assertIn("Flask-Cors>=4.0.0", project["dependencies"])
+        self.assertFalse((ROOT / "setup.py").exists(), "setup.py was migrated to pyproject.toml")
 
 
 if __name__ == "__main__":

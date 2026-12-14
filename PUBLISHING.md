@@ -9,6 +9,9 @@ The package is published as **`slsm`**. The PyPI page is:
 No API token is stored in the repository. PyPI trusts this GitHub repository
 through OpenID Connect.
 
+Packaging metadata is declared in `pyproject.toml` (PEP 621). The version is
+dynamic and comes from `slsm/version.py`.
+
 1. Open <https://pypi.org/manage/account/publishing/>.
 2. Add a **pending publisher** (the project does not exist yet):
    - PyPI project name: `slsm`
