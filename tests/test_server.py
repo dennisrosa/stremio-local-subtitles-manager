@@ -157,11 +157,16 @@ class SubtitleEndpointsTest(unittest.TestCase):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
-        self.assertIn("flag-icons", body)
+        self.assertIn("flags/4x3", body)
+        self.assertIn("flag-img", body)
         self.assertIn('"por"', body)
         self.assertIn('"br"', body)
         self.assertIn("sls_lang_v2", body)
-        self.assertIn("fi fi-br", body)
+
+    def test_favicon_is_served(self):
+        response = self.client.get("/favicon.ico")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_data().startswith(b"\x00\x00\x01\x00"))
 
     def test_index_uses_request_port(self):
         body = self.client.get("/", base_url="http://localhost:8080").get_data(as_text=True)
@@ -214,7 +219,8 @@ class SubtitleEndpointsTest(unittest.TestCase):
             shutil.rmtree(sibling, ignore_errors=True)
 
     def test_upload_rejects_outside_target_and_duplicates(self):
-        target = self.storage / "movies" / "tt0133093"
+        fresh = self.storage / "movies" / "tt5555555"
+        fresh.mkdir()
 
         def upload(name, target_dir):
             return self.client.post(
@@ -231,11 +237,37 @@ class SubtitleEndpointsTest(unittest.TestCase):
         try:
             self.assertEqual(upload("x.srt", f"../{sibling.name}").status_code, 400)
             self.assertEqual(upload("x.srt", "movies").status_code, 400)
-            self.assertEqual(upload("ok.ssa", "movies/tt0133093").status_code, 200)
-            self.assertTrue((target / "ok.ssa").is_file())
-            self.assertEqual(upload("ok.ssa", "movies/tt0133093").status_code, 409)
+            self.assertEqual(upload("ok.ssa", "movies/tt5555555").status_code, 200)
+            self.assertTrue((fresh / "ok.ssa").is_file())
+            self.assertEqual(upload("ok.ssa", "movies/tt5555555").status_code, 409)
         finally:
             shutil.rmtree(sibling, ignore_errors=True)
+
+    def test_upload_rejects_duplicate_language(self):
+        target = self.storage / "movies" / "tt5555555"
+        target.mkdir()
+
+        def upload(name):
+            return self.client.post(
+                "/upload",
+                data={
+                    "file": (io.BytesIO(SUBTITLE_BODY.encode()), name),
+                    "target_dir": "movies/tt5555555",
+                },
+                content_type="multipart/form-data",
+            )
+
+        self.assertEqual(upload("First.eng.srt").status_code, 200)
+        duplicate = upload("Second.eng.srt")
+        self.assertEqual(duplicate.status_code, 409)
+        self.assertEqual(duplicate.get_json()["code"], "duplicate_language")
+        self.assertFalse((target / "Second.eng.srt").exists())
+        # Untagged files fall back to the default language (eng).
+        self.assertEqual(upload("Third.srt").status_code, 409)
+        self.assertEqual(upload("Second.ger.srt").status_code, 200)
+        same_name = upload("First.eng.srt")
+        self.assertEqual(same_name.status_code, 409)
+        self.assertEqual(same_name.get_json()["code"], "duplicate_file")
 
     def test_direct_series_without_episode_is_400(self):
         response = self.client.get("/direct_subtitle/series/tt0944947/file.srt")

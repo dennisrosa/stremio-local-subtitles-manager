@@ -56,6 +56,13 @@ class PublishingArtifactsTest(unittest.TestCase):
         self.assertEqual(logo.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
         self.assertGreater(logo.stat().st_size, 1000)
 
+    def test_favicon_assets_exist(self):
+        for path in ("favicon.ico", "slsm/static/favicon.ico"):
+            with self.subTest(path=path):
+                icon = ROOT / path
+                self.assertTrue(icon.is_file())
+                self.assertEqual(icon.read_bytes()[:4], b"\x00\x00\x01\x00")
+
     def test_configure_portal_exists(self):
         page = ROOT / "configure" / "index.html"
         self.assertTrue(page.is_file())
@@ -86,6 +93,10 @@ class PublishingArtifactsTest(unittest.TestCase):
         )
         self.assertIn(
             "templates/*.html",
+            pyproject["tool"]["setuptools"]["package-data"]["slsm"],
+        )
+        self.assertIn(
+            "static/*.ico",
             pyproject["tool"]["setuptools"]["package-data"]["slsm"],
         )
         self.assertIn("Flask>=3.0.0", project["dependencies"])

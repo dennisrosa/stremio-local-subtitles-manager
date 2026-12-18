@@ -164,6 +164,14 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
             remote_url=remote_url,
         )
 
+    @app.route('/favicon.ico')
+    def favicon():
+        return send_from_directory(
+            os.path.join(app.root_path, 'static'),
+            'favicon.ico',
+            mimetype='image/vnd.microsoft.icon',
+        )
+
     @app.route('/manifest.json')
     def get_manifest():
         manifest = {
@@ -455,7 +463,27 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
 
         dest = os.path.join(target_abs, filename)
         if os.path.exists(dest):
-            return jsonify({"error": f"O arquivo {filename} já existe nessa pasta. Renomeie antes de enviar."}), 409
+            return jsonify({
+                "error": f"O arquivo {filename} já existe nessa pasta.",
+                "code": "duplicate_file",
+                "existing": filename,
+            }), 409
+
+        uploaded_lang = detect_language(filename) or default_lang
+        try:
+            existing_files = sorted(os.listdir(target_abs))
+        except OSError as exc:
+            return jsonify({"error": f"Falha ao ler a pasta de destino: {exc}"}), 500
+        for existing in existing_files:
+            if not existing.lower().endswith(SUBTITLE_EXTENSIONS):
+                continue
+            if (detect_language(existing) or default_lang) == uploaded_lang:
+                return jsonify({
+                    "error": f"Já existe uma legenda em {uploaded_lang} nesta pasta ({existing}).",
+                    "code": "duplicate_language",
+                    "lang": uploaded_lang,
+                    "existing": existing,
+                }), 409
 
         try:
             file.save(dest)
