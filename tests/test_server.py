@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from slsm.languages import LANGUAGE_COUNTRIES
 from slsm.server import STAGING_TTL_SECONDS, create_app, staging_list
 from slsm.version import __version__
 
@@ -166,11 +167,28 @@ class SubtitleEndpointsTest(unittest.TestCase):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
-        self.assertIn("flags/4x3", body)
+        self.assertIn("/static/vendor/flags/", body)
         self.assertIn("flag-img", body)
+        self.assertNotIn("cdn.jsdelivr.net/npm/flag-icons", body)
         self.assertIn('"por"', body)
         self.assertIn('"br"', body)
         self.assertIn("sls_lang_v2", body)
+
+    def test_all_country_flags_are_vendored(self):
+        flags_dir = Path(__file__).resolve().parents[1] / "slsm" / "static" / "vendor" / "flags"
+        countries = {code for code in LANGUAGE_COUNTRIES.values() if code}
+        self.assertTrue((flags_dir / "LICENSE").is_file())
+        for country in sorted(countries):
+            with self.subTest(country=country):
+                flag = flags_dir / f"{country}.svg"
+                self.assertTrue(flag.is_file(), f"missing flag {country}.svg")
+                self.assertTrue(flag.read_bytes().lstrip().startswith(b"<svg"))
+
+    def test_vendored_flag_is_served(self):
+        response = self.client.get("/static/vendor/flags/br.svg")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_data().lstrip().startswith(b"<svg"))
+        self.assertIn("svg", response.headers.get("Content-Type", ""))
 
     def test_bootstrap_is_vendored(self):
         body = self.client.get("/").get_data(as_text=True)

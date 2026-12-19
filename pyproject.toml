@@ -43,7 +43,7 @@ include-package-data = true
 include = ["slsm", "slsm.*"]
 
 [tool.setuptools.package-data]
-slsm = ["templates/*.html", "static/*.ico", "static/vendor/*.css", "static/vendor/*.js"]
+slsm = ["templates/*.html", "static/*.ico", "static/vendor/*.css", "static/vendor/*.js", "static/vendor/flags/*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "slsm.version.__version__" }

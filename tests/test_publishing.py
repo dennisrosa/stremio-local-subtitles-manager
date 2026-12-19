@@ -107,6 +107,10 @@ class PublishingArtifactsTest(unittest.TestCase):
             "static/vendor/*.js",
             pyproject["tool"]["setuptools"]["package-data"]["slsm"],
         )
+        self.assertIn(
+            "static/vendor/flags/*",
+            pyproject["tool"]["setuptools"]["package-data"]["slsm"],
+        )
         self.assertIn("Flask>=3.0.0", project["dependencies"])
         self.assertIn("Flask-Cors>=4.0.0", project["dependencies"])
         self.assertFalse((ROOT / "setup.py").exists(), "setup.py was migrated to pyproject.toml")

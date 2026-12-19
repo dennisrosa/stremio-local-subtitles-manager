@@ -19,8 +19,8 @@
             <span class="navbar-brand mb-0 h1" data-i18n="navBrand">🎬 Stremio Local Subtitles Manager</span>
             <div class="d-flex align-items-center gap-2">
                 <button class="btn btn-info btn-sm text-decoration-none fw-bold" data-bs-toggle="modal" data-bs-target="#installModal" data-i18n="btnInstall">Instalar Add-on</button>
-                <button class="btn btn-sm btn-outline-light" onclick="switchLang('pt')"><img class="flag-img" src="https://cdn.jsdelivr.net/npm/flag-icons@7.6.0/flags/4x3/br.svg" alt="" data-country="br"> PT</button>
-                <button class="btn btn-sm btn-outline-light" onclick="switchLang('en')"><img class="flag-img" src="https://cdn.jsdelivr.net/npm/flag-icons@7.6.0/flags/4x3/us.svg" alt="" data-country="us"> EN</button>
+                <button class="btn btn-sm btn-outline-light" onclick="switchLang('pt')"><img class="flag-img" src="{{ url_for('static', filename='vendor/flags/br.svg') }}" alt="" data-country="br"> PT</button>
+                <button class="btn btn-sm btn-outline-light" onclick="switchLang('en')"><img class="flag-img" src="{{ url_for('static', filename='vendor/flags/us.svg') }}" alt="" data-country="us"> EN</button>
             </div>
         </div>
     </nav>
@@ -263,12 +263,12 @@
             }[c]));
         }
 
-        const FLAG_BASE = 'https://cdn.jsdelivr.net/npm/flag-icons@7.6.0/flags/4x3/';
+        const FLAG_BASE = "{{ url_for('static', filename='vendor/flags/') }}";
         const failedFlags = new Set();
 
         function flagHtml(country) {
             if(!country) return '<span aria-hidden="true">🌐</span>';
-            if(!navigator.onLine || failedFlags.has(country)) {
+            if(failedFlags.has(country)) {
                 return `<span class="flag-text">${esc(country.toUpperCase())}</span>`;
             }
             return `<img class="flag-img" src="${FLAG_BASE}${encodeURIComponent(country)}.svg" alt="" data-country="${esc(country)}" loading="lazy">`;
