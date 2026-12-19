@@ -213,11 +213,11 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
     @app.route('/subtitles/<media_type>/<media_id>.json')
     @app.route('/subtitles/<media_type>/<media_id>/<extra>.json')
     def get_subtitles(media_type, media_id, extra=None):
-        logger.info(f"Busca de Legenda (Stremio): type={media_type}, id={media_id}, extra={extra}")
+        logger.info(f"Subtitle lookup (Stremio): type={media_type}, id={media_id}, extra={extra}")
 
         parsed = _parse_video_id(media_id)
         if parsed is None:
-            logger.warning(f"-> ID inválido recebido do Stremio: {media_id!r}. Requisição ignorada.")
+            logger.warning(f"-> Invalid ID received from Stremio: {media_id!r}. Request ignored.")
             return jsonify({"subtitles": []})
         movie_id, season, episode = parsed
 
@@ -238,7 +238,7 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
                     files_found.append(f)
 
         if files_found:
-            logger.info(f"-> SUCESSO: Foram encontradas {len(files_found)} legendas em {target_dir_abs}")
+            logger.info(f"-> SUCCESS: Found {len(files_found)} subtitle(s) in {target_dir_abs}")
             detected = {file: detect_language(file) or default_lang for file in files_found}
             lang_counts = Counter(detected.values())
             subtitles_data = []
@@ -276,7 +276,7 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
                 # A later request may carry filename/videoHash the first one lacked.
                 existing['extra_info'].update(extra_info)
                 existing['target_dir'] = target_dir_abs
-                logger.info(f"-> NÃO ENCONTRADO localmente (pendência de {movie_id} já no Staging, metadados atualizados).")
+                logger.info(f"-> NOT FOUND locally (pending item for {movie_id} already in Staging; metadata updated).")
             else:
                 staging_list.append({
                     "id": str(uuid.uuid4()),
@@ -288,7 +288,7 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
                     "detected_at": int(time.time()),
                     "extra_info": extra_info,
                 })
-                logger.warning(f"-> NÃO ENCONTRADO localmente. Requisição para a criação da base de {movie_id} adicionada ao Staging.")
+                logger.warning(f"-> NOT FOUND locally. Request to create the base folder for {movie_id} added to Staging.")
 
         return jsonify({"subtitles": []})
 
@@ -310,14 +310,14 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
             removed = before - len(staging_list)
         if not removed:
             return jsonify({"error": "Not found in staging"}), 404
-        logger.info(f"-> CANCELADO: pendência {req_id} removida do Staging.")
+        logger.info(f"-> CANCELLED: pending item {req_id} removed from Staging.")
         return jsonify({"status": "ok"})
 
     @app.route('/staged/all', methods=['DELETE'])
     def clear_staged():
         with staging_lock:
             staging_list.clear()
-        logger.info("-> TODAS as pendencias do Staging foram esvaziadas globalmente via UI.")
+        logger.info("-> ALL pending items in Staging were cleared globally via UI.")
         return jsonify({"status": "ok", "message": "Queue cleared"}), 200
 
     @app.route('/authorize/<req_id>', methods=['POST'])
@@ -335,11 +335,11 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
             try:
                 os.makedirs(target, exist_ok=True)
             except OSError as exc:
-                logger.error(f"-> FALHA AO AUTORIZAR {target}: {exc}")
+                logger.error(f"-> FAILED TO AUTHORIZE {target}: {exc}")
                 return jsonify({"error": str(exc)}), 500
 
             staging_list[:] = [s for s in staging_list if s['id'] != req_id]
-        logger.info(f"-> AUTORIZADO: Pasta {target} física foi criada.")
+        logger.info(f"-> AUTHORIZED: Physical folder {target} created.")
         return jsonify({"status": "ok"})
 
     @app.route('/authorize/all', methods=['POST'])
@@ -357,13 +357,13 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
                     os.makedirs(target, exist_ok=True)
                     created.append(item['id'])
                 except OSError as exc:
-                    logger.error(f"-> FALHA AO AUTORIZAR {target}: {exc}")
+                    logger.error(f"-> FAILED TO AUTHORIZE {target}: {exc}")
                     failed.append({"id": item['id'], "target_dir": item['target_dir'], "error": str(exc)})
 
             created_ids = set(created)
             staging_list[:] = [s for s in staging_list if s['id'] not in created_ids]
 
-        logger.info(f"-> AUTORIZAÇÃO EM LOTE: {len(created)} pastas criadas, {len(failed)} falharam.")
+        logger.info(f"-> BULK AUTHORIZATION: {len(created)} folders created, {len(failed)} failed.")
         return jsonify({
             "status": "ok" if not failed else "partial",
             "created": len(created),
@@ -433,7 +433,7 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
         if os.path.exists(target_abs) and os.path.isdir(target_abs):
             try:
                 shutil.rmtree(target_abs)
-                logger.info(f"-> DELETE DE SUCESSO: O diretório em folha {target_abs} foi explodido junto à todas suas legendas associadas.")
+                logger.info(f"-> DELETE SUCCESS: Leaf directory {target_abs} removed along with all its subtitles.")
                 return jsonify({"status": "ok"})
             except OSError as e:
                 return jsonify({"error": str(e)}), 500
@@ -495,7 +495,7 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
             file.save(dest)
         except OSError as exc:
             return jsonify({"error": f"Falha ao salvar o arquivo: {exc}"}), 500
-        logger.info(f"-> UPLOAD DE SUCESSO: Arquivo {filename} populou a pasta local -> {dest}")
+        logger.info(f"-> UPLOAD SUCCESS: File {filename} written to {dest}")
 
         return jsonify({"status": "ok", "message": "Uploaded successfully to " + filename})
 
@@ -534,8 +534,8 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
 
-    logger.info(f"Iniciando SLSM Server no Host {args.host}:{args.port} | Pasta local storage principal fixada em: {os.path.abspath(args.storage_path)}")
-    logger.info(f"Idioma padrao para legendas sem tag: {default_lang}")
+    logger.info(f"Starting SLSM Server on Host {args.host}:{args.port} | Main storage root: {os.path.abspath(args.storage_path)}")
+    logger.info(f"Default language for untagged subtitles: {default_lang}")
 
     # Debug False for running as package daemon safely
     app = create_app(args.storage_path, default_lang=default_lang)
