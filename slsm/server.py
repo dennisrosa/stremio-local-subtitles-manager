@@ -5,7 +5,7 @@ import time
 import argparse
 import threading
 from collections import Counter
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import quote, urlsplit
 from flask import Flask, jsonify, request, send_from_directory, render_template
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
@@ -43,6 +43,19 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 VIDEO_ID_RE = re.compile(r'^(tt\d+)(?::(\d+))?(?::(\d+))?$')
 # The same ID appears as `tt0944947_1_1` in the direct subtitle URL.
 DIRECT_ID_RE = re.compile(r'^(tt\d+)(?:_(\d+))?(?:_(\d+))?$')
+
+# Stremio sends `filename=...&videoSize=...&videoHash=...`. The filename may
+# contain a literal (or decoded) `&`, so split only before known keys.
+_EXTRA_SPLIT_RE = re.compile(r'&(?=(?:filename|videoSize|videoHash)=)')
+
+
+def _parse_extra(extra):
+    info = {}
+    for part in _EXTRA_SPLIT_RE.split(extra or ''):
+        if '=' in part:
+            key, value = part.split('=', 1)
+            info[key] = value
+    return info
 
 # Memória de Staging em memória RAM do module level
 staging_list = []
@@ -246,14 +259,7 @@ def create_app(storage_path, default_lang=DEFAULT_LANGUAGE):
                 subtitles_data.append(entry)
             return jsonify({"subtitles": subtitles_data})
 
-        extra_info = {}
-        if extra:
-            # parse_qs decodes values and survives `&`/`=` inside them.
-            extra_info = {
-                key: values[-1]
-                for key, values in parse_qs(extra, keep_blank_values=True).items()
-                if values
-            }
+        extra_info = _parse_extra(extra)
 
         with staging_lock:
             _prune_staging_locked()

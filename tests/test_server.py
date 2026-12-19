@@ -1,3 +1,4 @@
+import concurrent.futures
 import io
 import os
 import shutil
@@ -163,6 +164,16 @@ class SubtitleEndpointsTest(unittest.TestCase):
         self.assertIn('"br"', body)
         self.assertIn("sls_lang_v2", body)
 
+    def test_bootstrap_is_vendored(self):
+        body = self.client.get("/").get_data(as_text=True)
+        self.assertIn("/static/vendor/bootstrap.min.css", body)
+        self.assertIn("/static/vendor/bootstrap.bundle.min.js", body)
+        self.assertNotIn("cdn.jsdelivr.net/npm/bootstrap", body)
+        for asset in ("bootstrap.min.css", "bootstrap.bundle.min.js"):
+            response = self.client.get(f"/static/vendor/{asset}")
+            self.assertEqual(response.status_code, 200)
+            self.assertGreater(len(response.get_data()), 1000)
+
     def test_favicon_is_served(self):
         response = self.client.get("/favicon.ico")
         self.assertEqual(response.status_code, 200)
@@ -269,6 +280,31 @@ class SubtitleEndpointsTest(unittest.TestCase):
         self.assertEqual(same_name.status_code, 409)
         self.assertEqual(same_name.get_json()["code"], "duplicate_file")
 
+    def test_upload_size_limit(self):
+        self.app.config['MAX_CONTENT_LENGTH'] = 100
+        response = self.client.post(
+            "/upload",
+            data={
+                "file": (io.BytesIO(b"x" * 500), "big.eng.srt"),
+                "target_dir": "movies/tt0133093",
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 413)
+        self.assertFalse((self.storage / "movies" / "tt0133093" / "big.eng.srt").exists())
+
+    def test_concurrent_requests_create_single_staging_item(self):
+        def request_subtitles(_):
+            return self.app.test_client().get("/subtitles/movie/tt7777777.json").status_code
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            statuses = list(pool.map(request_subtitles, range(8)))
+
+        self.assertEqual(statuses, [200] * 8)
+        pending = self.client.get("/staged").get_json()["pending"]
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]["media_id"], "tt7777777")
+
     def test_direct_series_without_episode_is_400(self):
         response = self.client.get("/direct_subtitle/series/tt0944947/file.srt")
         self.assertEqual(response.status_code, 400)
@@ -318,6 +354,43 @@ class SubtitleEndpointsTest(unittest.TestCase):
         self.assertEqual(len(pending), 1)
         self.assertEqual(pending[0]["extra_info"]["filename"], "Second Movie.mkv")
         self.assertEqual(pending[0]["extra_info"]["videoHash"], "abc")
+
+    def test_extra_with_ampersand_in_filename(self):
+        self.client.get(
+            "/subtitles/series/tt0203259:1:1/"
+            "filename=Law%20&%20Order%20Special%20Victims%20Unit%20(1999)%20-%20S01E01%20-%20Payback.mkv"
+            "&videoSize=1203986157&videoHash=998033f667653ea8.json"
+        )
+
+        pending = self.client.get("/staged").get_json()["pending"]
+
+        self.assertEqual(len(pending), 1)
+        extra = pending[0]["extra_info"]
+        self.assertEqual(
+            extra["filename"],
+            "Law & Order Special Victims Unit (1999) - S01E01 - Payback.mkv",
+        )
+        self.assertEqual(extra["videoSize"], "1203986157")
+        self.assertEqual(extra["videoHash"], "998033f667653ea8")
+        self.assertEqual(set(extra), {"filename", "videoSize", "videoHash"})
+
+    def test_extra_with_encoded_ampersand(self):
+        self.client.get(
+            "/subtitles/movie/tt1013752/"
+            "filename=Fast%20%26%20Furious%20(2009).mkv&videoHash=abc.json"
+        )
+
+        extra = self.client.get("/staged").get_json()["pending"][0]["extra_info"]
+
+        self.assertEqual(extra["filename"], "Fast & Furious (2009).mkv")
+        self.assertEqual(extra["videoHash"], "abc")
+
+    def test_staging_grid_shows_cinemeta_title_not_release(self):
+        body = self.client.get("/").get_data(as_text=True)
+        self.assertIn("stage-title-", body)
+        self.assertNotIn("colRelease", body)
+        self.assertNotIn("extra.filename", body)
+        self.assertNotIn("extra.videoHash", body)
 
     def test_cancel_staged_item(self):
         self.client.get("/subtitles/movie/tt4444444.json")

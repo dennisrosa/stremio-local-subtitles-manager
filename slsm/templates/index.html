@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Stremio Local Subtitles Manager</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <link href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}" rel="stylesheet">
+    <script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
     <style>
         .flag-img { width: 1.35em; height: auto; vertical-align: -0.15em; margin-right: .25rem; border-radius: 2px; }
         .flag-text { font-weight: 600; margin-right: .25rem; }
@@ -78,15 +78,14 @@
                         <thead class="table-light">
                             <tr>
                                 <th class="px-3 text-center" style="width: 70px;" data-i18n="colPoster">Pôster</th>
-                                <th class="px-3" data-i18n="colMedia">Mídia</th>
-                                <th data-i18n="colSeason">Temporada/Ep.</th>
-                                <th data-i18n="colRelease">Release / "Extra"</th>
+                                <th data-i18n="colMedia">Mídia</th>
+                                <th data-i18n="colTitle">Título</th>
                                 <th data-i18n="colLoc">Localização Estrutural</th>
                                 <th class="px-3" style="width: 180px;" data-i18n="colActions">Ações</th>
                             </tr>
                         </thead>
                         <tbody id="staging-table-body">
-                            <tr><td colspan="6" class="text-center text-muted py-4" data-i18n="loadingStaging">Atualizando...</td></tr>
+                            <tr><td colspan="5" class="text-center text-muted py-4" data-i18n="loadingStaging">Atualizando...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -104,8 +103,8 @@
                         <thead class="table-light">
                             <tr>
                                 <th class="px-3 text-center" style="width: 70px;" data-i18n="colPoster">Pôster</th>
-                                <th style="cursor: pointer;" class="user-select-none" onclick="setRepoSort('title')" title="Sort by title"><span data-i18n="colTitle">Título (Cinemeta API)</span> <span id="sort-title" class="text-muted">⇅</span></th>
                                 <th data-i18n="colMediaRepo">Mídia</th>
+                                <th style="cursor: pointer;" class="user-select-none" onclick="setRepoSort('title')" title="Sort by title"><span data-i18n="colTitle">Título</span> <span id="sort-title" class="text-muted">⇅</span></th>
                                 <th style="cursor: pointer;" class="user-select-none" onclick="setRepoSort('date')" title="Sort by date"><span data-i18n="colDate">Data</span> <span id="sort-date" class="text-muted">⇅</span></th>
                                 <th class="px-3" data-i18n="colSubs">Legendas Hospedadas</th>
                                 <th class="px-3 text-end" style="width: 150px;" data-i18n="colUpload">Upload & Gestão</th>
@@ -130,8 +129,6 @@
                 btnAuthAll: "📥 Aprovar Todas",
                 btnClearQueue: "🗑️ Limpar Fila",
                 colMedia: "Mídia",
-                colSeason: "Temporada/Ep.",
-                colRelease: "Release / \"Extra\"",
                 colLoc: "Localização Estrutural",
                 colActions: "Ações",
                 loadingStaging: "Atualizando...",
@@ -148,7 +145,7 @@
                 repoTitle: "📁 Repositório de Diretórios & Upload Local",
                 btnRefreshGrid: "🔄 Atualizar Grid",
                 colPoster: "Pôster",
-                colTitle: "Título (Cinemeta API)",
+                colTitle: "Título",
                 colMediaRepo: "Mídia",
                 colDate: "Data",
                 colSubs: "Legendas Hospedadas",
@@ -186,8 +183,6 @@
                 btnAuthAll: "📥 Approve All",
                 btnClearQueue: "🗑️ Clear Queue",
                 colMedia: "Media",
-                colSeason: "Season/Ep.",
-                colRelease: "Release / \"Extra\"",
                 colLoc: "Target Dir",
                 colActions: "Actions",
                 loadingStaging: "Refreshing...",
@@ -204,7 +199,7 @@
                 repoTitle: "📁 Directory Repository & Local Upload",
                 btnRefreshGrid: "🔄 Refresh Grid",
                 colPoster: "Poster",
-                colTitle: "Title (Cinemeta API)",
+                colTitle: "Title",
                 colMediaRepo: "Media",
                 colDate: "Date",
                 colSubs: "Hosted Subtitles",
@@ -224,7 +219,7 @@
                 duplicateFile: "The file {file} already exists in this folder.",
                 noneEmpty: "No Files",
                 badgeMovie: "MOVIE",
-                badgeSerie: "SERIE",
+                badgeSerie: "TV SHOW",
                 confirmDelDir: "Permanently DELETE this physical media folder and all its subtitles from the hard-drive. Are you sure?",
                 errDelDir: "Failed to delete. Permission denied or folder missing.",
                 installModalTitle: "Add-on Installation",
@@ -349,24 +344,20 @@
 
         async function fetchStaged() {
             const tbody = document.getElementById('staging-table-body');
-            tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">${t('loadingStaging')}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4">${t('loadingStaging')}</td></tr>`;
             try {
                 const response = await fetch('/staged');
                 const data = await response.json();
                 tbody.innerHTML = '';
                 
                 if(!data.pending || data.pending.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">${t('emptyStaging')}</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4">${t('emptyStaging')}</td></tr>`;
                     return;
                 }
 
                 data.pending.forEach(req => {
-                    const extra = req.extra_info || {};
-                    const filename = extra.filename || '-';
-                    const videoHash = extra.videoHash ? `(Hash: ${extra.videoHash})` : '';
-                    
                     const isSeries = req.type === 'series';
-                    const sEp = isSeries ? `S${String(req.season).padStart(2,'0')}E${String(req.episode).padStart(2,'0')}` : t('badgeMovie');
+                    const sEp = isSeries ? `S${String(req.season).padStart(2,'0')}E${String(req.episode).padStart(2,'0')}` : '';
                     const safeId = req.id.replace(/[^a-zA-Z0-9]/g, '-');
 
                     const tr = document.createElement('tr');
@@ -376,13 +367,12 @@
                             <div id="stage-ph-${safeId}" style="width:40px; height:60px; border-radius: 4px; background: #eee; border: 1px dashed #ccc; font-size:10px; display:flex; align-items:center; justify-content:center; color:#888;">N/A</div>
                         </td>
                         <td class="px-3">
-                            <span class="badge bg-${isSeries ? 'info text-dark' : 'secondary text-white'} mb-1">${isSeries ? t('badgeSerie') : t('badgeMovie')}</span><br>
+                            <span class="badge bg-${isSeries ? 'info text-dark' : 'secondary text-white'} mb-1">${isSeries ? t('badgeSerie') : t('badgeMovie')}</span>
+                            ${sEp ? `<span class="text-muted small ms-1">${esc(sEp)}</span>` : ''}<br>
                             <strong>${esc(req.media_id)}</strong>
                         </td>
-                        <td>${esc(sEp)}</td>
-                        <td style="max-width: 280px;">
-                            <div class="text-truncate fw-medium" title="${esc(filename)}">${esc(filename)}</div>
-                            <small class="text-muted d-block text-truncate" title="${esc(videoHash)}">${esc(videoHash)}</small>
+                        <td>
+                            <strong id="stage-title-${safeId}">${t('imdbLocating')}</strong>
                         </td>
                         <td>
                             <code class="text-secondary small">${esc(req.target_dir)}</code>
@@ -394,28 +384,37 @@
                     `;
                     tbody.appendChild(tr);
 
-                    // Cinemeta poster for the requested media
+                    // Cinemeta title and poster for the requested media
                     const typeMapped = isSeries ? 'series' : 'movie';
                     fetch(`https://v3-cinemeta.strem.io/meta/${typeMapped}/${encodeURIComponent(req.media_id)}.json`)
                         .then(res => res.json())
                         .then(cmData => {
+                            const title = document.getElementById(`stage-title-${safeId}`);
                             const img = document.getElementById(`stage-img-${safeId}`);
                             const ph = document.getElementById(`stage-ph-${safeId}`);
                             if(!img || !ph) return;
-                            if(cmData && cmData.meta && cmData.meta.poster) {
-                                img.onerror = () => {
-                                    img.style.display = 'none';
-                                    ph.style.display = 'flex';
-                                };
-                                img.src = cmData.meta.poster;
-                                img.style.display = 'block';
-                                ph.style.display = 'none';
+                            if(cmData && cmData.meta) {
+                                if(title) title.innerText = cmData.meta.name || 'N/A';
+                                if(cmData.meta.poster) {
+                                    img.onerror = () => {
+                                        img.style.display = 'none';
+                                        ph.style.display = 'flex';
+                                    };
+                                    img.src = cmData.meta.poster;
+                                    img.style.display = 'block';
+                                    ph.style.display = 'none';
+                                }
+                            } else if(title) {
+                                title.innerText = t('titleUnknown');
                             }
                         })
-                        .catch(() => {});
+                        .catch(() => {
+                            const title = document.getElementById(`stage-title-${safeId}`);
+                            if(title) title.innerText = t('titleErr');
+                        });
                 });
             } catch(e) {
-                tbody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-4">${t('errApi')}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-4">${t('errApi')}</td></tr>`;
             }
         }
 
@@ -461,12 +460,12 @@
                             <div id="ph-${safeId}" style="width:40px; height:60px; border-radius: 4px; background: #eee; border: 1px dashed #ccc; font-size:10px; display:flex; align-items:center; justify-content:center; color:#888;">N/A</div>
                         </td>
                         <td>
-                            <strong id="title-${safeId}">${t('imdbLocating')}</strong>
-                        </td>
-                        <td>
                             <span class="badge bg-${isSeries ? 'info text-dark' : 'secondary text-white'} mb-1">${isSeries ? t('badgeSerie') : t('badgeMovie')}</span>
                             ${epStr}
                             <div class="text-muted small">${esc(d.media_id)}</div>
+                        </td>
+                        <td>
+                            <strong id="title-${safeId}">${t('imdbLocating')}</strong>
                         </td>
                         <td class="text-muted small text-nowrap" title="${t('updatedAt')}">📅 ${formatDate(d.added_at)}</td>
                         <td><div class="d-flex flex-wrap">${subsHtml}</div></td>
