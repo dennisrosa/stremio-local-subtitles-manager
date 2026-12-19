@@ -1,5 +1,6 @@
 import concurrent.futures
 import io
+import json
 import os
 import shutil
 import tempfile
@@ -148,6 +149,13 @@ class SubtitleEndpointsTest(unittest.TestCase):
         )
         self.assertTrue(manifest["stremioAddonsConfig"]["signature"])
         self.assertNotIn("config", manifest)
+
+    def test_manifest_catalog_config_matches_discovery_manifest(self):
+        discovery = json.loads(
+            (Path(__file__).resolve().parents[1] / "manifest.json").read_text(encoding="utf-8")
+        )
+        manifest = self.client.get("/manifest.json").get_json()
+        self.assertEqual(manifest["stremioAddonsConfig"], discovery["stremioAddonsConfig"])
 
     def test_configure_route_is_reachable(self):
         response = self.client.get("/configure")
